@@ -362,3 +362,6 @@ body { min-height:100dvh; background:radial-gradient(ellipse at 12% 0%,var(--was
 .workspace .card-compose .compact-edit-form button { width:32px; height:32px; margin:0; }
 .workspace .card-compose .compose-cancel { grid-column:2; background:transparent; color:var(--muted); }
 .workspace .card-compose .compact-edit-form .primary { grid-column:3; }
+
+.workspace .column-order button svg { display:block; width:16px; height:16px; flex:none; }
+.workspace .column-order button { box-sizing:border-box; width:28px; height:28px; padding:0; display:grid; place-items:center; }
