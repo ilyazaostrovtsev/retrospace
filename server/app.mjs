@@ -210,6 +210,30 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     });
     return reply.code(201).send({ id });
   });
+  app.post('/api/boards/:id/copy', async (request, reply) => {
+    const user = requiredUser(request);
+    const input = payload(request);
+    const row = boardFor(request.params.id, user.id);
+    if (row.owner !== user.id) throw fail(403, 'Копировать доску может ведущий');
+    if (typeof input.content !== 'boolean') throw fail(400, 'Выберите тип копирования');
+    const source = JSON.parse(row.data);
+    const board = createBoard({title:input.title,template:'custom',columns:source.columns});
+    for (const key of ['accents','enabledStages','timerTone','timerSound','budget','anonymous']) {
+      if (source[key] !== undefined) board[key] = source[key];
+    }
+    board.stage = board.enabledStages?.[0] ?? 'collect';
+    board.hidden = input.content ? false : board.stage === 'collect';
+    if (input.content) {
+      board.cards = source.cards.map(c=>({...c,id:randomUUID(),by:user.id,voters:[],reactions:{},comments:c.comments.map(comment=>({...comment,id:randomUUID()}))}));
+      board.actions = source.actions.map(a=>({...a,id:randomUUID()}));
+    }
+    const id = randomUUID();
+    transaction(db, () => {
+      db.prepare('INSERT INTO boards VALUES (?,?,?)').run(id,user.id,JSON.stringify(board));
+      db.prepare('INSERT INTO members VALUES (?,?)').run(id,user.id);
+    });
+    return reply.code(201).send({id});
+  });
   app.get('/api/boards/:id', async (request) => {
     const { row, user } = access(request, request.params.id);
     return view(row, user);
