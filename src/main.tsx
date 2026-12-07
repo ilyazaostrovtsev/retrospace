@@ -156,32 +156,26 @@ function Dashboard() {
       setTemplates(options);
     }).catch(err=>setError(errorText(err)));
   },[]);
-  return <>
-    <div className="hero"><h1>Доски команды</h1><p>Обсудите, как прошла работа, и договоритесь о следующих шагах.</p></div>
+  const [mode,setMode]=useState<'board'|'templates'|null>(null);
+  const [draft,setDraft]=useState<string[]>(['','']);
+  const [templateId,setTemplateId]=useState<string|null>(null);
+  const modal=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{if(mode&&!modal.current?.open)modal.current?.showModal();else if(!mode&&modal.current?.open)modal.current.close();},[mode]);
+  const editTemplate=(t?:typeof custom[number])=>{setTemplateId(t?.id??null);setDraft(t?[...t.columns]:['','']);};
+  return <div className="home-workspace">
+    <div className="home-heading"><div><p className="eyebrow">Рабочее пространство</p><h1>Ретроспективы</h1><p className="muted">{boards?.length??0} досок</p></div><div className="home-tools"><button onClick={()=>{editTemplate();setMode('templates');}}>Шаблоны</button><button className="primary" onClick={()=>setMode('board')}>+ Новая доска</button></div></div>
     {error && <p className="error" role="alert">{error}</p>}
-    <div className="dashboard">
-      <section className="board-list" aria-label="Ваши доски">
-        {boards?.map(b=><article className="panel board-entry" key={b.id}><a className="board-link" href={'#board='+b.id}>
-          <div className="board-mark" aria-hidden="true">✦</div><div><h2>{b.title}</h2><p>{stages[b.stage]} · {b.own?'Ведущий':'Участник'}</p></div><span aria-hidden="true">↗</span>
-        </a>{b.own && <div className="board-actions"><button onClick={()=>setEditing(editing===b.id?null:b.id)}>Редактировать</button><button className="danger" onClick={()=>{ if(confirm('Удалить доску «'+b.title+'» и все её данные?')) void api('/boards/'+b.id,undefined,'DELETE').then(()=>setBoards(old=>old?.filter(item=>item.id!==b.id))).catch(err=>setError(errorText(err))); }}>Удалить</button></div>}
-        {editing===b.id && b.own && <Form label="Сохранить название" onSave={async data=>{ const updated=await api<Board>('/boards/'+b.id+'/change',{type:'settings',title:data.title}); setBoards(old=>old?.map(item=>item.id===b.id?{...item,title:updated.title}:item)); setEditing(null); }}><label>Название<input name="title" defaultValue={b.title} required maxLength={100}/></label></Form>}
-        </article>)}
-        {boards?.length === 0 && <p className="panel muted">Создайте первую доску или откройте ссылку-приглашение.</p>}
-        {!boards && !error && <p>Загрузка…</p>}
-      </section>
-      <section className="panel"><h2>Новая ретроспектива</h2>
-        <Form label="Создать доску" onSave={async data=>{
-          const selected=custom.find(t=>t.id===data.template);
-          const {id}=await api<{id:string}>('/boards',selected?{...data,template:'custom',columns:selected.columns}:data);
-          location.hash='board='+id;
-        }}>
-          <label>Название<input name="title" required maxLength={100} placeholder="Ретро спринта"/></label>
-          <label>Шаблон<select name="template" required>{Object.entries(templates).map(([id,t])=><option key={id} value={id}>{t.label}</option>)}{custom.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
-        </Form>
-        <details><summary>Мои шаблоны</summary><Form label="Сохранить шаблон" reset onSave={async data=>{const columns=String(data.columns).split('\n').map(c=>c.trim()).filter(Boolean);if(!columns.length||columns.length>12||columns.some(c=>c.length>60))throw Error('От 1 до 12 колонок, до 60 символов каждая');saveTemplates([...custom,{id:crypto.randomUUID(),label:String(data.label).trim(),columns}]);}}><label>Название шаблона<input name="label" required maxLength={80}/></label><label>Колонки (каждая с новой строки)<textarea name="columns" required maxLength={750}/></label></Form>{custom.map(t=><div key={t.id} className="board-actions"><span>{t.label}</span><button onClick={()=>saveTemplates(custom.filter(x=>x.id!==t.id))}>Удалить</button></div>)}<p className="muted">Шаблоны сохраняются в этом браузере.</p></details>
-      </section>
-    </div>
-  </>;
+    <section className="home-board-grid" aria-label="Ваши доски">
+      {boards?.map(b=><article className="home-board" key={b.id}><div className="home-board-top"><span className="board-mark">✦</span>{b.own&&<details className="home-menu"><summary aria-label="Действия доски">···</summary><div><button onClick={()=>setEditing(editing===b.id?null:b.id)}>Переименовать</button><button className="danger" onClick={()=>{if(confirm('Удалить доску «'+b.title+'»?'))void api('/boards/'+b.id,undefined,'DELETE').then(()=>setBoards(old=>old?.filter(x=>x.id!==b.id))).catch(err=>setError(errorText(err)));}}>Удалить</button></div></details>}</div><a className="home-board-link" href={'#board='+b.id}><h2>{b.title}</h2><p className="muted">{stages[b.stage]} · {b.own?'Ведущий':'Участник'} <span>↗</span></p></a>
+      {editing===b.id&&b.own&&<Form label="Сохранить" onSave={async data=>{const updated=await api<Board>('/boards/'+b.id+'/change',{type:'settings',title:data.title});setBoards(old=>old?.map(x=>x.id===b.id?{...x,title:updated.title}:x));setEditing(null);}}><input aria-label="Название" name="title" defaultValue={b.title} required maxLength={100}/></Form>}</article>)}
+      {boards&&<button className="home-new" onClick={()=>setMode('board')}>＋<span>Новая ретроспектива</span></button>}
+      {!boards&&!error&&<p>Загрузка…</p>}
+    </section>
+    <dialog ref={modal} className="home-dialog" onClose={()=>setMode(null)} onClick={e=>{if(e.target===e.currentTarget)setMode(null);}}><div className="home-dialog-body"><header><h2>{mode==='board'?'Новая ретроспектива':'Мои шаблоны'}</h2><button aria-label="Закрыть" onClick={()=>setMode(null)}>×</button></header>
+      {mode==='board'&&<Form label="Создать доску" onSave={async data=>{const selected=custom.find(t=>t.id===data.template);const {id}=await api<{id:string}>('/boards',selected?{...data,template:'custom',columns:selected.columns}:data);setMode(null);location.hash='board='+id;}}><label>Название<input name="title" required maxLength={100} placeholder="Ретро спринта"/></label><label>Шаблон<select name="template" required>{Object.entries(templates).map(([id,t])=><option key={id} value={id}>{t.label}</option>)}{custom.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button type="button" onClick={()=>{editTemplate();setMode('templates');}}>Управление шаблонами</button></Form>}
+      {mode==='templates'&&<><div className="template-list">{custom.map(t=><div key={t.id}><button onClick={()=>editTemplate(t)}>{t.label} · {t.columns.length} кол.</button><button className="danger" aria-label={'Удалить '+t.label} onClick={()=>{if(confirm('Удалить шаблон?')){saveTemplates(custom.filter(x=>x.id!==t.id));if(templateId===t.id)editTemplate();}}}>×</button></div>)}</div><button onClick={()=>editTemplate()}>+ Новый шаблон</button><Form key={templateId??'new'} label="Сохранить шаблон" onSave={async data=>{const columns=draft.map(c=>c.trim());const label=String(data.label).trim();if(!label||columns.some(c=>!c||c.length>60))throw Error('Заполните название и все колонки');const item={id:templateId??crypto.randomUUID(),label,columns};saveTemplates([...custom.filter(t=>t.id!==item.id),item]);editTemplate();setMode('board');}}><label>Название шаблона<input name="label" defaultValue={custom.find(t=>t.id===templateId)?.label??''} required maxLength={80}/></label><div className="template-columns">{draft.map((c,i)=><div className="template-column" key={i}><span>{i+1}</span><input aria-label={'Колонка '+(i+1)} value={c} placeholder="Название колонки" required maxLength={60} onChange={e=>setDraft(old=>old.map((v,j)=>j===i?e.target.value:v))}/><button type="button" disabled={i===0} aria-label="Выше" onClick={()=>setDraft(old=>{const next=[...old];[next[i-1],next[i]]=[next[i],next[i-1]];return next;})}>↑</button><button type="button" disabled={draft.length===1} aria-label="Удалить колонку" onClick={()=>setDraft(old=>old.filter((_,j)=>j!==i))}>×</button></div>)}</div><button type="button" disabled={draft.length>=12} onClick={()=>setDraft(old=>[...old,''])}>+ Добавить колонку</button><div className="template-preview">{draft.map((c,i)=><div key={i}>{c||'Колонка'}</div>)}</div></Form><p className="muted">Шаблоны хранятся в этом браузере.</p></>}
+    </div></dialog>
+  </div>;
 }
 
 type Change = (data:object)=>Promise<Board>;
