@@ -157,3 +157,13 @@ button { font-weight:550; padding:.45rem .7rem }
 .reaction-picker { margin:0!important }
 .reaction-picker > summary { list-style:none; border:1px solid var(--line); border-radius:6px; padding:.45rem .7rem }
 .reaction-picker > div { display:grid; grid-template-columns:repeat(4,1fr); gap:.25rem; padding:.4rem; background:var(--surface); border:1px solid var(--line); border-radius:6px }
+
+/* Column tint follows the selected accent in both themes. */
+.column[data-accent] {
+  border-top: 1px solid color-mix(in srgb, var(--column-accent, #926de3) 55%, var(--line));
+  background: linear-gradient(165deg, color-mix(in srgb, var(--column-accent, #926de3) 19%, var(--surface)) 0%, color-mix(in srgb, var(--column-accent, #926de3) 7%, var(--soft)) 48%, var(--soft) 100%);
+}
+:root[data-theme=dark] .column[data-accent] {
+  background: linear-gradient(165deg, color-mix(in srgb, var(--column-accent, #926de3) 24%, var(--surface)) 0%, color-mix(in srgb, var(--column-accent, #926de3) 9%, var(--soft)) 48%, var(--soft) 100%);
+}
+.column[data-accent] > .card { background:var(--surface) }
