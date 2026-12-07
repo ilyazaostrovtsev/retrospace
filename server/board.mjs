@@ -6,7 +6,7 @@ export const templates = {
   four: { label: '4L', columns: ['Понравилось', 'Научились', 'Не хватило', 'Хотелось бы'] }
 };
 const stages = ['collect', 'discuss', 'vote', 'actions', 'done'];
-const emoji = ['👍', '💜', '🎉'];
+const emoji = ['👍', '💜', '🎉', '🌚', '😂', '🔥', '❤️', '👏', '🤔', '😢', '😡', '👎', '🚀', '👀', '💯', '🙌'];
 const accents = ['violet', 'green', 'blue', 'amber', 'rose'];
 export const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const demand = (yes, message = 'Недопустимое действие', status = 400) => {
@@ -30,7 +30,7 @@ export function snapshot(row, user, names, now = Date.now()) {
   const own = row.owner === user;
   const votesUsed = b.cards.filter(card => card.voters.includes(user)).length;
   return {
-    title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
+    enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
     deadline: b.deadline, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
     id: row.id, own, now, votesUsed, columnVersion: b.columnVersion ?? 0,
     accents: b.columns.map((_, index) => b.accents?.[index] ?? accents[index % accents.length]),
@@ -38,9 +38,9 @@ export function snapshot(row, user, names, now = Date.now()) {
     cards: b.cards.filter(card => !b.hidden || card.by === user).map(card => ({
       id: card.id, text: card.text, column: card.column, mine: card.by === user,
       author: b.anonymous ? null : names.get(card.by) ?? null, voted: card.voters.includes(user),
-      votes: !b.hidden && ['actions', 'done'].includes(b.stage) ? card.voters.length : null,
+      votes: !b.hidden && (b.enabledStages?.length === 0 || ['actions', 'done'].includes(b.stage)) ? card.voters.length : null,
       comments: card.comments.map(c => ({ id: c.id, text: c.text, author: b.anonymous ? null : names.get(c.by) ?? null })),
-      reactions: emoji.map(e => ({ emoji: e, count: card.reactions[e].length, mine: card.reactions[e].includes(user) }))
+      reactions: emoji.map(e => ({ emoji: e, count: (card.reactions[e] ?? []).length, mine: (card.reactions[e] ?? []).includes(user) }))
     }))
   };
 }
@@ -74,8 +74,20 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     return record;
   };
   let label;
-  demand(b.stage !== 'done' || ['stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public'].includes(input.type), 'Ретроспектива завершена', 409);
+  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public'].includes(input.type), 'Ретроспектива завершена', 409);
   switch (input.type) {
+    case 'stageConfig': {
+      facilitator();
+      demand(Array.isArray(input.enabledStages) && input.enabledStages.every(s => stages.includes(s)) && new Set(input.enabledStages).size === input.enabledStages.length);
+      b.enabledStages = stages.filter(s => input.enabledStages.includes(s));
+      if (!b.enabledStages.includes(b.stage)) {
+        b.stage = b.enabledStages[0] ?? 'collect';
+        if (b.stage !== 'collect') b.hidden = false;
+        if (b.stage === 'done') b.deadline = null;
+      }
+      label = 'Изменены этапы встречи';
+      break;
+    }
     case 'settings':
       facilitator();
       b.title = string(input.title, 100);
@@ -144,7 +156,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     case 'stage': {
       facilitator();
       const next = stages.indexOf(input.stage);
-      demand(next !== -1, 'Неизвестный этап');
+      demand(next !== -1 && (b.enabledStages ?? stages).includes(input.stage), 'Неизвестный этап');
       if (next >= 1) b.hidden = false;
       if (next === 4) b.deadline = null;
       b.stage = input.stage;
@@ -174,7 +186,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       label = 'Изменён лимит голосов';
       break;
     case 'cardAdd':
-      demand(b.stage === 'collect', 'Карточки добавляются на этапе сбора', 409);
+      demand(b.enabledStages?.length === 0 || b.stage === 'collect', 'Карточки добавляются на этапе сбора', 409);
       demand(b.cards.length < 500, 'Достигнут лимит карточек', 409);
       b.cards.push({
         id: randomUUID(), text: string(input.text, 2000), column: column(), by: user,
@@ -183,7 +195,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       label = 'Добавлена карточка';
       break;
     case 'cardEdit': {
-      demand(['collect', 'discuss'].includes(b.stage), 'Редактирование карточек закрыто', 409);
+      demand(b.enabledStages?.length === 0 || ['collect', 'discuss'].includes(b.stage), 'Редактирование карточек закрыто', 409);
       const card = editableCard();
       card.text = string(input.text, 2000);
       card.column = column();
@@ -191,7 +203,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       break;
     }
     case 'cardRemove': {
-      demand(['collect', 'discuss'].includes(b.stage), 'Удаление карточек закрыто', 409);
+      demand(b.enabledStages?.length === 0 || ['collect', 'discuss'].includes(b.stage), 'Удаление карточек закрыто', 409);
       const card = editableCard();
       b.cards = b.cards.filter(c => c.id !== card.id);
       label = 'Удалена карточка';
@@ -207,14 +219,14 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     }
     case 'reaction': {
       demand(!b.hidden && emoji.includes(input.emoji));
-      const votes = visibleCard().reactions[input.emoji];
+      const votes = visibleCard().reactions[input.emoji] ??= [];
       const index = votes.indexOf(user);
       if (index >= 0) votes.splice(index, 1);
       else votes.push(user);
       break;
     }
     case 'vote': {
-      demand(b.stage === 'vote' && !b.hidden, 'Голосование закрыто', 409);
+      demand((b.enabledStages?.length === 0 || b.stage === 'vote') && !b.hidden, 'Голосование закрыто', 409);
       const voters = visibleCard().voters;
       const index = voters.indexOf(user);
       if (index >= 0) voters.splice(index, 1);
@@ -226,7 +238,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     }
     case 'actionAdd':
       facilitator();
-      demand(b.stage === 'actions', 'Откройте этап договорённостей', 409);
+      demand(b.enabledStages?.length === 0 || b.stage === 'actions', 'Откройте этап договорённостей', 409);
       demand(b.actions.length < 100, 'Достигнут лимит договорённостей', 409);
       b.actions.push({ id: randomUUID(), text: string(input.text, 500), responsible: string(input.responsible, 80), done: false });
       label = 'Добавлена договорённость';
