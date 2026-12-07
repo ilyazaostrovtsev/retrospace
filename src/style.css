@@ -197,3 +197,12 @@ button { font-weight:550; padding:.45rem .7rem }
 .card-compose > summary:hover { background:color-mix(in srgb,var(--column-accent,var(--accent)) 30%,var(--surface)) }
 .card-compose textarea { min-height:3rem }
 @media(max-width:660px) { .workspace { padding:.5rem } .workspace .column { flex-basis:min(78vw,260px) } .workspace .add-column { flex-basis:135px } }
+
+.workspace .card .reactions { display:flex; align-items:center; flex-wrap:wrap; gap:2px; margin:4px 0 0 }
+.workspace .card .reactions button,.workspace .card .reaction-picker > summary { display:inline-flex; align-items:center; gap:3px; border:1px solid transparent; background:transparent; padding:2px 3px; min-height:24px; font-size:.72rem; line-height:1.2; white-space:nowrap }
+.workspace .card .reactions button:hover,.workspace .card .reaction-picker > summary:hover { background:var(--soft) }
+.workspace .card .reactions button[aria-pressed=true],.workspace .card .card-icon[aria-expanded=true] { border-color:var(--accent); color:var(--accent); background:var(--soft) }
+.workspace .card .card-comments { border-top:1px solid var(--line); margin-top:5px; padding-top:5px }
+.workspace .card .byline { margin:2px 0; font-size:.68rem }
+.workspace .card .card-heading { align-items:flex-start }
+.workspace .card .pencil { border-color:transparent; background:transparent }
