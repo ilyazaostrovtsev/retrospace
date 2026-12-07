@@ -251,19 +251,35 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const [compose,setCompose]=useState<number|null>(null);
   const [sort,setSort] = useState('votes');
   const [rename,setRename] = useState(false);
-  const positions = useRef(new Map<string,number>());
+  const positions = useRef(new Map<string,{top:number;column:Element;index:number}>());
+  const motions = useRef(new Map<string,Animation>());
   const columnsRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
-    const next = new Map<string,number>();
-    columnsRef.current?.querySelectorAll<HTMLElement>('[data-card-id]').forEach(el=>{
-      const id=el.dataset.cardId!;
-      const top=el.getBoundingClientRect().top;
-      next.set(id,top);
-      if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const old=positions.current.get(id);
-      if(old!==undefined && Math.abs(old-top)>1) el.animate([{transform:'translateY('+(old-top)+'px)'},{transform:'translateY(0)'}],{duration:220,easing:'ease-out'});
-      else if(old===undefined && positions.current.size) el.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'translateY(0)'}],{duration:200});
+    const next = new Map<string,{top:number;column:Element;index:number}>();
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    columnsRef.current?.querySelectorAll<HTMLElement>('.column').forEach(column=>{
+      column.querySelectorAll<HTMLElement>('[data-card-id]').forEach((el,index)=>{
+        const id=el.dataset.cardId!;
+        const top=el.offsetTop;
+        const old=positions.current.get(id);
+        next.set(id,{top,column,index});
+        if(reduced) return;
+        if(old && old.column===column && old.index!==index){
+          const running=motions.current.get(id);
+          const visual=running ? new DOMMatrixReadOnly(getComputedStyle(el).transform==='none'?'matrix(1,0,0,1,0,0)':getComputedStyle(el).transform).m42 : 0;
+          running?.cancel();
+          const delta=old.top-top+visual;
+          if(Math.abs(delta)>1){
+            const animation=el.animate([{transform:'translateY('+delta+'px)'},{transform:'translateY(0)'}],{duration:220,easing:'ease-out'});
+            motions.current.set(id,animation);
+            animation.onfinish=()=>{if(motions.current.get(id)===animation) motions.current.delete(id);};
+          } else motions.current.delete(id);
+        } else if(!old && positions.current.size){
+          el.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'translateY(0)'}],{duration:200});
+        }
+      });
     });
+    for(const [id,animation] of motions.current) if(!next.has(id)){animation.cancel();motions.current.delete(id);}
     positions.current=next;
   },[board,sort]);
   const [tab,setTab] = useState<'board'|'actions'|'history'>('board');
@@ -375,7 +391,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
       </div>
     </section>
     <section className="panel controls"><h2>Оформление доски</h2><p className="muted">Общая тема применяется у всех участников.</p><button type="button" aria-pressed={!board.boardTheme} onClick={()=>act(()=>change({type:'boardTheme',theme:null}))}>Личные темы участников</button><div className="theme-grid board-theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={board.boardTheme===id} onClick={()=>act(()=>change({type:'boardTheme',theme:id}))}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{name}</strong>{board.boardTheme===id&&<span>✓</span>}</div><small>{desc}</small></button>)}</div></section>
-    {board.isOwner && <section className="panel controls"><h2>Ведущие доски</h2><p className="muted">Пригласите коллегу обычной ссылкой. После регистрации или входа и присоединения назначьте его ведущим здесь. Права можно отозвать.</p>{board.members.map(m=><label key={m.id}><input type="checkbox" checked={m.facilitator} onChange={e=>act(()=>change({type:'facilitator',id:m.id,enabled:e.target.checked}))}/> {m.name}</label>)}</section>}
+    {board.isOwner && <section className="panel controls"><h2>Ведущие доски</h2><p className="muted">Пригласите коллегу обычной ссылкой. После регистрации или входа и присоединения назначьте его ведущим здесь. Права можно отозвать.</p><div className="facilitator-list">{board.members.map(m=><div className="facilitator-row" key={m.id}><span className="facilitator-avatar" aria-hidden="true">{m.name.trim().slice(0,1).toUpperCase()}</span><div className="facilitator-info"><strong>{m.name}</strong><small>{m.facilitator?'Ведущий':'Участник'}</small></div><button type="button" className="facilitator-switch" role="switch" aria-label={'Права ведущего: '+m.name} aria-checked={m.facilitator} onClick={()=>act(()=>change({type:'facilitator',id:m.id,enabled:!m.facilitator}))}><span/></button></div>)}</div></section>}
     <section className="panel controls"><h2>Сигнал таймера</h2><label>Мелодия<select value={board.timerTone} disabled={board.stage==='done'} onChange={e=>act(()=>change({type:'timerTone',tone:e.target.value}))}><option value="chime">Три ноты</option><option value="soft">Мягкий сигнал</option><option value="bell">Колокольчик</option></select></label></section>
     <section className="panel controls"><h2>Этапы встречи</h2>
       <Form key={board.enabledStages.join(',')} label="Сохранить этапы" onSave={data=>change({type:'stageConfig',enabledStages:Object.keys(stages).filter(key=>Boolean(data[key]))})}>
