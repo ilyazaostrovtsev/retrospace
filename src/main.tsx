@@ -4,6 +4,7 @@ import type { FormEvent, ReactNode } from 'react';
 import './style.css';
 
 const stages = { collect:'Сбор', discuss:'Обсуждение', vote:'Голосование', actions:'Договорённости', done:'Завершено' };
+const reactionOptions = ['👍','💜','🎉','🌚','😂','🔥','❤️','👏','🤔','😢','😡','👎','🚀','👀','💯','🙌'];
 const accents = { violet:'Фиолетовый', green:'Зелёный', blue:'Синий', amber:'Янтарный', rose:'Розовый' };
 type Stage = keyof typeof stages;
 type User = { id:string; name:string };
@@ -14,7 +15,7 @@ type Card = {
   reactions:{emoji:string; count:number; mine:boolean}[];
 };
 type Board = Summary & {
-  boardTheme:string|null; timerTone:'chime'|'soft'|'bell'; timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
+  defaultEmoji:string; boardTheme:string|null; timerTone:'chime'|'soft'|'bell'; timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
   now:number; budget:number; votesUsed:number; revision:number;
   accents:(keyof typeof accents)[]; publicKey:string|null; columnVersion:number;
   actions:{id:string; text:string; responsible:string; done:boolean}[];
@@ -392,6 +393,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     </section>
     <section className="panel controls"><h2>Оформление доски</h2><p className="muted">Общая тема применяется у всех участников.</p><button type="button" aria-pressed={!board.boardTheme} onClick={()=>act(()=>change({type:'boardTheme',theme:null}))}>Личные темы участников</button><div className="theme-grid board-theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={board.boardTheme===id} onClick={()=>act(()=>change({type:'boardTheme',theme:id}))}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{name}</strong>{board.boardTheme===id&&<span>✓</span>}</div><small>{desc}</small></button>)}</div></section>
     {board.isOwner && <section className="panel controls"><h2>Ведущие доски</h2><p className="muted">Пригласите коллегу обычной ссылкой. После регистрации или входа и присоединения назначьте его ведущим здесь. Права можно отозвать.</p><div className="facilitator-list">{board.members.map(m=><div className="facilitator-row" key={m.id}><span className="facilitator-avatar" aria-hidden="true">{m.name.trim().slice(0,1).toUpperCase()}</span><div className="facilitator-info"><strong>{m.name}</strong><small>{m.facilitator?'Ведущий':'Участник'}</small></div><button type="button" className="facilitator-switch" role="switch" aria-label={'Права ведущего: '+m.name} aria-checked={m.facilitator} onClick={()=>act(()=>change({type:'facilitator',id:m.id,enabled:!m.facilitator}))}><span/></button></div>)}</div></section>}
+    <section className="panel controls"><h2>Реакции карточек</h2><p className="muted">Основная реакция отображается у всех участников. Остальные доступны через три точки.</p><div className="emoji-grid">{reactionOptions.map(emoji=><button key={emoji} type="button" aria-label={'Основная реакция '+emoji} aria-pressed={(board.defaultEmoji??'👍')===emoji} onClick={()=>act(()=>change({type:'defaultEmoji',emoji}))}>{emoji}</button>)}</div></section>
     <section className="panel controls"><h2>Сигнал таймера</h2><label>Мелодия<select value={board.timerTone} disabled={board.stage==='done'} onChange={e=>act(()=>change({type:'timerTone',tone:e.target.value}))}><option value="chime">Три ноты</option><option value="soft">Мягкий сигнал</option><option value="bell">Колокольчик</option></select></label></section>
     <section className="panel controls"><h2>Этапы встречи</h2>
       <Form key={board.enabledStages.join(',')} label="Сохранить этапы" onSave={data=>change({type:'stageConfig',enabledStages:Object.keys(stages).filter(key=>Boolean(data[key]))})}>
@@ -505,9 +507,9 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
     </div>}
     <p className="muted byline">{card.author||'Анонимно'}{card.mine?' · Ваша карточка':''}</p>
     {!board.hidden && <div className="reactions">
-      {card.reactions.filter((r,i)=>i<3 || r.count>0).map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}
+      {card.reactions.filter(r=>r.emoji===(board.defaultEmoji??'👍')).map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}
         onClick={()=>act(()=>update('reaction',{emoji:r.emoji}))}>{r.emoji} {r.count}</button>)}
-      {board.stage!=='done' && <><button type="button" aria-label="Другие реакции" aria-haspopup="dialog" title="Другие реакции" onClick={e=>{
+      {<><button type="button" aria-label="Другие реакции" aria-haspopup="dialog" title="Другие реакции" onClick={e=>{
         const dialog=reactionDialog.current;
         if(!dialog || dialog.open)return;
         const anchor=e.currentTarget.getBoundingClientRect();
@@ -519,7 +521,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
           dialog.style.setProperty('--emoji-y',Math.max(8,Math.min(anchor.bottom+6+rect.height<=window.innerHeight-8?anchor.bottom+6:anchor.top-rect.height-6,window.innerHeight-rect.height-8))+'px');
           dialog.classList.add('emoji-anchored');
         }
-      }}>···</button><dialog ref={reactionDialog} className="emoji-popup" onClose={e=>e.currentTarget.classList.remove("emoji-anchored")} aria-label="Выберите реакцию" onClick={e=>{if(e.target===e.currentTarget)reactionDialog.current?.close();}}><div className="emoji-popup-body"><header><strong>Реакции</strong><button type="button" aria-label="Закрыть" onClick={()=>reactionDialog.current?.close()}>×</button></header><div className="emoji-grid">{card.reactions.map(r=><button key={r.emoji} type="button" aria-label={r.emoji} aria-pressed={r.mine} onClick={()=>{reactionDialog.current?.close();act(()=>update('reaction',{emoji:r.emoji}));}}>{r.emoji}</button>)}</div></div></dialog></>}
+      }}>···</button><dialog ref={reactionDialog} className="emoji-popup" onClose={e=>e.currentTarget.classList.remove("emoji-anchored")} aria-label="Выберите реакцию" onClick={e=>{if(e.target===e.currentTarget)reactionDialog.current?.close();}}><div className="emoji-popup-body"><header><strong>Реакции</strong><button type="button" aria-label="Закрыть" onClick={()=>reactionDialog.current?.close()}>×</button></header><div className="emoji-grid">{card.reactions.map(r=><button key={r.emoji} type="button" aria-label={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'} onClick={()=>{reactionDialog.current?.close();act(()=>update('reaction',{emoji:r.emoji}));}}>{r.emoji}{r.count>0?` ${r.count}`:''}</button>)}</div></div></dialog></>}
       {(board.enabledStages.length===0 || board.stage==='vote' || card.votes!==null) && <button className="card-icon" type="button" aria-label={card.voted?'Снять голос':'Голосовать'} title={card.voted?'Снять голос':'Голосовать'} aria-pressed={card.voted} disabled={!(board.enabledStages.length===0 || board.stage==='vote') || (!card.voted&&board.votesUsed>=board.budget)}
         onClick={()=>act(()=>update('vote'))}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 12 3 3 7-8M5 4h14v16H5z"/></svg>{card.votes ?? (card.voted?1:0)}</button>}
       <button className="card-icon" type="button" aria-label={'Комментарии: '+card.comments.length} title="Комментарии" aria-expanded={commentsOpen} onClick={()=>setCommentsOpen(v=>!v)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg>{card.comments.length}</button>
