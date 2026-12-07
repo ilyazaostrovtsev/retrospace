@@ -57,7 +57,7 @@ rollback() {
     exit "$status"
 }
 trap rollback ERR
-cp -R -- "$src/src" "$src/server" "$src/deploy" "$src/test" "$release/"
+cp -R -- "$src/public" "$src/src" "$src/server" "$src/deploy" "$src/test" "$release/"
 cp -- "$src/package.json" "$src/package-lock.json" "$src/index.html" "$src/tsconfig.json" "$src/vite.config.ts" "$release/"
 (
     cd "$release"
