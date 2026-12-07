@@ -145,6 +145,7 @@ function App() {
 
 function Dashboard() {
   const [boards,setBoards] = useState<Summary[]>();
+  const [editing,setEditing] = useState<string|null>(null);
   const [templates,setTemplates] = useState<Record<string,{label:string}>>({});
   const [error,setError] = useState('');
   useEffect(()=>{
@@ -158,9 +159,11 @@ function Dashboard() {
     {error && <p className="error" role="alert">{error}</p>}
     <div className="dashboard">
       <section className="board-list" aria-label="Ваши доски">
-        {boards?.map(b=><a className="panel board-link" href={'#board='+b.id} key={b.id}>
+        {boards?.map(b=><article className="panel board-entry" key={b.id}><a className="board-link" href={'#board='+b.id}>
           <div className="board-mark" aria-hidden="true">✦</div><div><h2>{b.title}</h2><p>{stages[b.stage]} · {b.own?'Ведущий':'Участник'}</p></div><span aria-hidden="true">↗</span>
-        </a>)}
+        </a>{b.own && <div className="board-actions"><button onClick={()=>setEditing(editing===b.id?null:b.id)}>Редактировать</button><button className="danger" onClick={()=>{ if(confirm('Удалить доску «'+b.title+'» и все её данные?')) void api('/boards/'+b.id,undefined,'DELETE').then(()=>setBoards(old=>old?.filter(item=>item.id!==b.id))).catch(err=>setError(errorText(err))); }}>Удалить</button></div>}
+        {editing===b.id && b.own && <Form label="Сохранить название" onSave={async data=>{ const updated=await api<Board>('/boards/'+b.id+'/change',{type:'settings',title:data.title}); setBoards(old=>old?.map(item=>item.id===b.id?{...item,title:updated.title}:item)); setEditing(null); }}><label>Название<input name="title" defaultValue={b.title} required maxLength={100}/></label></Form>}
+        </article>)}
         {boards?.length === 0 && <p className="panel muted">Создайте первую доску или откройте ссылку-приглашение.</p>}
         {!boards && !error && <p>Загрузка…</p>}
       </section>
@@ -225,6 +228,9 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const [err,setErr] = useState('');
   const [live,setLive] = useState(false);
   const [invite,setInvite] = useState('');
+  const [settings,setSettings] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(()=>{ const dialog=drawer.current; if(settings && dialog && !dialog.open) dialog.showModal(); else if(!settings && dialog?.open) dialog.close(); },[settings,board?.own]);
   const [tab,setTab] = useState<'board'|'actions'|'history'>('board');
   const [tick,setTick] = useState(Date.now);
   const [clock,setClock] = useState(0);
@@ -295,24 +301,14 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   return <>
     <div className="board-heading"><div><a href="#" className="muted">← Все доски</a><h1>{board.title}</h1></div>
       <div className="tools"><span className="status" data-live={live}>{live?'В сети':'Переподключение'}</span>
-      {board.own && <button className="primary" onClick={()=>act(async()=>setInvite((await api<{url:string}>(path+'/invite',{})).url))}>Пригласить</button>}</div>
+      {board.own && <button className="primary" onClick={()=>setSettings(true)}>Настройки доски</button>}</div>
     </div>
+    {board.own && <dialog ref={drawer} className="settings-drawer" aria-labelledby="settings-title" onClose={()=>setSettings(false)} onClick={e=>{if(e.target===e.currentTarget)setSettings(false);}}><div className="drawer-body"><header className="drawer-header"><h2 id="settings-title">Настройки доски</h2><button autoFocus onClick={()=>setSettings(false)} aria-label="Закрыть настройки">×</button></header>
+    {err && <p className="error" role="alert">{err}</p>}
+    <button onClick={()=>act(async()=>setInvite((await api<{url:string}>(path+'/invite',{})).url))}>Создать приглашение</button>
     {invite && <div className="panel invite"><label>Одноразовая ссылка на 24 часа<input value={invite} readOnly onFocus={e=>e.target.select()}/></label>
       <button onClick={()=>act(async()=>{ await navigator.clipboard.writeText(invite); setInvite(''); })}>Скопировать</button></div>}
-    <section className="panel meeting">
-      <div><h2>Этап встречи</h2><div className="stages">
-        {Object.entries(stages).map(([key,title])=><button type="button" className={board.stage===key?'selected':''} key={key}
-          aria-pressed={board.stage===key} disabled={!board.own || board.stage===key}
-          onClick={()=>act(()=>change({type:'stage',stage:key}))}>{title}</button>)}
-      </div></div>
-      <div className="timer"><span>Таймер</span><strong>{formatted}</strong>
-        <button type="button" aria-pressed={sound.enabled} onClick={()=>act(sound.toggle)}>{sound.enabled?'Звук включён':'Включить звук'}</button>
-        {board.own && board.stage!=='done' && <Form label="Пуск" onSave={data=>change({type:'timer',seconds:Number(data.minutes)*60})}>
-          <input name="minutes" type="number" aria-label="Минуты" min="1" max="120" defaultValue="5" required/>
-          <button type="button" onClick={()=>act(()=>change({type:'timer',seconds:0}))}>Стоп</button>
-        </Form>}</div>
-    </section>
-    {board.own && <details className="panel controls"><summary>Настройки ведущего</summary>
+    <section className="panel controls"><h2>Общие настройки</h2>
       <section className="share">
         <button type="button" aria-pressed={Boolean(board.publicKey)} onClick={()=>act(()=>change({type:'public',enabled:!board.publicKey}))}>
           {board.publicKey?'Закрыть гостевой доступ':'Открыть доступ по ссылке'}
@@ -338,10 +334,11 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
           });
         }}>Удалить доску</button>
       </div>
-    </details>}
-    {board.own && board.stage!=='done' && <details className="panel controls"><summary>Настроить колонки</summary>
+    </section>
+    {board.stage!=='done' && <section className="panel controls"><h2>Колонки</h2>
       <div className="controls-grid">
         {board.columns.map((title,column)=><section className="column-settings" key={column+'-'+title+'-'+board.accents[column]}>
+          <div className="column-order"><strong>{column+1}. {title}</strong><button disabled={column===0} aria-label={'Переместить выше: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column-1}))}>↑</button><button disabled={column===board.columns.length-1} aria-label={'Переместить ниже: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column+1}))}>↓</button></div>
           <Form label="Сохранить колонку" onSave={data=>change({...data,type:'columnEdit',column})}>
             <label>Название<input name="name" defaultValue={title} required maxLength={60}/></label>
             <AccentSelect value={board.accents[column]}/>
@@ -360,7 +357,21 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
           <label>Название новой колонки<input name="name" required maxLength={60}/></label><AccentSelect/>
         </Form>}
       </div>
-    </details>}
+    </section>}
+    </div></dialog>}
+    <section className="panel meeting">
+      <div><h2>Этап встречи</h2><div className="stages">
+        {Object.entries(stages).map(([key,title])=><button type="button" className={board.stage===key?'selected':''} key={key}
+          aria-pressed={board.stage===key} disabled={!board.own || board.stage===key}
+          onClick={()=>act(()=>change({type:'stage',stage:key}))}>{title}</button>)}
+      </div></div>
+      <div className="timer"><span>Таймер</span><strong>{formatted}</strong>
+        <button type="button" aria-pressed={sound.enabled} onClick={()=>act(sound.toggle)}>{sound.enabled?'Звук включён':'Включить звук'}</button>
+        {board.own && board.stage!=='done' && <Form label="Пуск" onSave={data=>change({type:'timer',seconds:Number(data.minutes)*60})}>
+          <input name="minutes" type="number" aria-label="Минуты" min="1" max="120" defaultValue="5" required/>
+          <button type="button" onClick={()=>act(()=>change({type:'timer',seconds:0}))}>Стоп</button>
+        </Form>}</div>
+    </section>
     {err && <p className="error" role="alert">{err} <button onClick={()=>setErr('')}>Закрыть</button></p>}
     <nav className="tabs" aria-label="Разделы доски">
       {(['board','actions','history'] as const).map(key=><button key={key} aria-pressed={tab===key} className={tab===key?'selected':''}
