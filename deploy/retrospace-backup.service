@@ -1,0 +1,17 @@
+[Unit]
+Description=RetroSpace SQLite backup
+
+[Service]
+Type=oneshot
+User=retrospace
+Group=retrospace
+WorkingDirectory=/opt/retrospace/current
+EnvironmentFile=/opt/retrospace/config/retrospace.env
+ExecStart=/bin/bash /opt/retrospace/current/deploy/backup.sh
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/retrospace/data /opt/retrospace/backups
+MemoryMax=128M

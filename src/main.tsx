@@ -1,0 +1,350 @@
+import { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { FormEvent, ReactNode } from 'react';
+import './style.css';
+
+const stages = { collect:'Сбор', discuss:'Обсуждение', vote:'Голосование', actions:'Договорённости', done:'Завершено' };
+type Stage = keyof typeof stages;
+type User = { id:string; name:string };
+type Summary = { id:string; title:string; stage:Stage; own:boolean };
+type Card = {
+  id:string; text:string; column:number; author:string|null; mine:boolean; voted:boolean; votes:number|null;
+  comments:{id:string; text:string; author:string|null}[];
+  reactions:{emoji:string; count:number; mine:boolean}[];
+};
+type Board = Summary & {
+  columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null;
+  now:number; budget:number; votesUsed:number; revision:number;
+  actions:{id:string; text:string; responsible:string; done:boolean}[];
+  history:{id:string; label:string; at:number}[];
+};
+
+class ApiError extends Error {
+  constructor(public status:number, message:string) { super(message); }
+}
+async function api<T>(path:string, body?:object, method=body ? 'POST' : 'GET'):Promise<T> {
+  const response = await fetch('/api' + path, {
+    method, headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const result = await response.json();
+  if (!response.ok) throw new ApiError(response.status, result.message || 'Ошибка запроса');
+  return result;
+}
+const submit = (ev:FormEvent<HTMLFormElement>) => {
+  ev.preventDefault();
+  return Object.fromEntries(new FormData(ev.currentTarget));
+};
+const route = () => new URLSearchParams(location.hash.slice(1));
+const errorText = (err:unknown) => err instanceof Error ? err.message : 'Произошла ошибка';
+
+function Form({children, label, onSave, reset = false}:{
+  children?:ReactNode; label:string; onSave:(data:Record<string, FormDataEntryValue>)=>Promise<unknown>; reset?:boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error,setError] = useState('');
+  async function save(ev:FormEvent<HTMLFormElement>) {
+    const form = ev.currentTarget;
+    const data = submit(ev);
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(data);
+      if (reset) form.reset();
+    } catch (err) {
+      setError(errorText(err));
+    } finally { setBusy(false); }
+  }
+  return <form onSubmit={save}><fieldset disabled={busy}>{children}<button className="primary">{label}</button></fieldset>
+    {error && <p className="error" role="alert">{error}</p>}</form>;
+}
+
+function App() {
+  const [user,setUser] = useState<User|null|undefined>();
+  const [setup,setSetup] = useState(false);
+  const [error,setError] = useState('');
+  const [params,setParams] = useState(route);
+  const [dark,setDark] = useState(() => localStorage.getItem('theme') === 'dark');
+  const boardId = params.get('board');
+  const invite = params.get('invite');
+
+  useEffect(() => {
+    const onHash = () => setParams(route());
+    addEventListener('hashchange', onHash);
+    api<{user:User|null; setup:boolean}>('/me').then(info => {
+      setUser(info.user);
+      setSetup(info.setup);
+    }).catch(err => setError(errorText(err)));
+    return () => removeEventListener('hashchange', onHash);
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    localStorage.setItem('theme', dark ? 'dark' : 'light');
+  },[dark]);
+  const [loginInstead,setLoginInstead] = useState(false);
+  const register = !loginInstead && (setup || Boolean(invite));
+  function signedOut() {
+    setUser(null);
+    setSetup(false);
+  }
+
+  return <>
+    <header className="top"><div className="top-inner">
+      <a href="#" className="brand"><span aria-hidden="true">✦</span> RetroSpace</a>
+      <div className="tools">
+        {user && <span className="user">{user.name}</span>}
+        <button onClick={()=>setDark(!dark)} aria-label={dark?'Светлая тема':'Тёмная тема'}>{dark?'☀':'☾'}</button>
+        {user && <button onClick={()=>void api('/logout',{}).then(signedOut).catch(err=>setError(errorText(err)))}>Выйти</button>}
+      </div>
+    </div></header>
+    <main>
+      {error && <p className="error" role="alert">{error}</p>}
+      {user === undefined && !error && <p>Загрузка…</p>}
+      {user === null && <section className="auth panel">
+        <h1>{register ? (setup?'Первый аккаунт':'Присоединиться к команде') : 'Вход в RetroSpace'}</h1>
+        <Form key={String(register)} label={register?'Создать аккаунт':'Войти'} onSave={async data=>{
+          const account = await api<User>(register?'/register':'/login',{...data,invite:register?invite:null});
+          setUser(account);
+          setSetup(false);
+          if (register && invite) location.hash = '';
+        }}>
+          {register && <label>Имя<input name="name" required maxLength={80}/></label>}
+          <label>Логин<input name="login" required autoComplete="username" minLength={3} maxLength={64}/></label>
+          <label>Пароль<input name="password" type="password" autoComplete={register?'new-password':'current-password'} required minLength={register?12:undefined} maxLength={128}/></label>
+          {register && setup && <label>Код первичной настройки<input type="password" name="setup" required/></label>}
+        </Form>
+        {(invite || setup) && <button className="quiet" onClick={()=>setLoginInstead(!loginInstead)}>{register?'У меня уже есть аккаунт':'Создать аккаунт'}</button>}
+      </section>}
+      {user && (invite ? <section className="panel auth"><h1>Приглашение на доску</h1>
+        <Form label="Присоединиться" onSave={async()=>{
+          const {id} = await api<{id:string}>('/join',{invite});
+          location.hash = 'board=' + id;
+        }}/>
+      </section> : boardId ? <BoardPage key={boardId} id={boardId} onUnauthorized={signedOut}/> : <Dashboard/>)}
+    </main>
+  </>;
+}
+
+function Dashboard() {
+  const [boards,setBoards] = useState<Summary[]>();
+  const [templates,setTemplates] = useState<Record<string,{label:string}>>({});
+  const [error,setError] = useState('');
+  useEffect(()=>{
+    Promise.all([api<Summary[]>('/boards'),api<typeof templates>('/templates')]).then(([list, options])=>{
+      setBoards(list);
+      setTemplates(options);
+    }).catch(err=>setError(errorText(err)));
+  },[]);
+  return <>
+    <div className="hero"><h1>Доски команды</h1><p>Обсудите, как прошла работа, и договоритесь о следующих шагах.</p></div>
+    {error && <p className="error" role="alert">{error}</p>}
+    <div className="dashboard">
+      <section className="board-list" aria-label="Ваши доски">
+        {boards?.map(b=><a className="panel board-link" href={'#board='+b.id} key={b.id}>
+          <div className="board-mark" aria-hidden="true">✦</div><div><h2>{b.title}</h2><p>{stages[b.stage]} · {b.own?'Ведущий':'Участник'}</p></div><span aria-hidden="true">↗</span>
+        </a>)}
+        {boards?.length === 0 && <p className="panel muted">Создайте первую доску или откройте ссылку-приглашение.</p>}
+        {!boards && !error && <p>Загрузка…</p>}
+      </section>
+      <section className="panel"><h2>Новая ретроспектива</h2>
+        <Form label="Создать доску" onSave={async data=>{
+          const {id}=await api<{id:string}>('/boards',data);
+          location.hash='board='+id;
+        }}>
+          <label>Название<input name="title" required maxLength={100} placeholder="Ретро спринта"/></label>
+          <label>Шаблон<select name="template" required>{Object.entries(templates).map(([id,t])=><option key={id} value={id}>{t.label}</option>)}</select></label>
+        </Form>
+      </section>
+    </div>
+  </>;
+}
+
+type Change = (data:object)=>Promise<Board>;
+function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
+  const [board,setBoard] = useState<Board>();
+  const [err,setErr] = useState('');
+  const [live,setLive] = useState(false);
+  const [invite,setInvite] = useState('');
+  const [tab,setTab] = useState<'board'|'actions'|'history'>('board');
+  const [tick,setTick] = useState(Date.now);
+  const [clock,setClock] = useState(0);
+  const path = '/boards/'+encodeURIComponent(id);
+  const accept = (data:Board) => {
+    setClock(data.now-Date.now());
+    setBoard(previous=>previous && previous.revision>data.revision ? previous : data);
+  };
+
+  useEffect(()=>{
+    let active = true;
+    let socket:WebSocket|undefined;
+    let retry:number|undefined;
+    let fetching=false;
+    let queued=false;
+    async function refresh() {
+      if (fetching) { queued=true; return; }
+      fetching=true;
+      try {
+        const data = await api<Board>(path);
+        if (active) accept(data);
+      } catch (error) {
+        if (active) {
+          if (error instanceof ApiError && error.status===401) onUnauthorized();
+          if (error instanceof ApiError && error.status===404) setBoard(undefined);
+          setErr(errorText(error));
+        }
+      } finally {
+        fetching=false;
+        if (active && queued) { queued=false; void refresh(); }
+      }
+    }
+    function connect() {
+      socket=new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/api/live/'+encodeURIComponent(id));
+      socket.onopen=()=>{ if (active) setLive(true); };
+      socket.onmessage=()=>void refresh();
+      socket.onclose=()=>{
+        if (active) { setLive(false); retry=window.setTimeout(connect,4000); }
+      };
+    }
+    void refresh();
+    connect();
+    const poll=window.setInterval(()=>{ if(socket?.readyState!==WebSocket.OPEN) void refresh(); },8000);
+    const ticker=window.setInterval(()=>setTick(Date.now()),250);
+    return ()=>{
+      active=false;
+      window.clearTimeout(retry);
+      window.clearInterval(poll);
+      window.clearInterval(ticker);
+      socket?.close();
+    };
+  },[id,path]);
+
+  const change:Change = async (data)=>{
+    const state=await api<Board>(path+'/change',data);
+    accept(state);
+    return state;
+  };
+  const act = (work:()=>Promise<unknown>) => {
+    setErr('');
+    void work().catch(error=>setErr(errorText(error)));
+  };
+  if (!board) return <><a href="#">← Все доски</a><p role={err?'alert':undefined}>{err||'Загрузка…'}</p></>;
+  const remaining = Math.max(0, Math.ceil(((board.deadline??0) - tick - clock)/1000));
+  const formatted = String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');
+
+  return <>
+    <div className="board-heading"><div><a href="#" className="muted">← Все доски</a><h1>{board.title}</h1></div>
+      <div className="tools"><span className="status" data-live={live}>{live?'В сети':'Переподключение'}</span>
+      {board.own && <button className="primary" onClick={()=>act(async()=>setInvite((await api<{url:string}>(path+'/invite',{})).url))}>Пригласить</button>}</div>
+    </div>
+    {invite && <div className="panel invite"><label>Одноразовая ссылка на 24 часа<input value={invite} readOnly onFocus={e=>e.target.select()}/></label>
+      <button onClick={()=>act(async()=>{ await navigator.clipboard.writeText(invite); setInvite(''); })}>Скопировать</button></div>}
+    <section className="panel meeting">
+      <div><h2>Этап встречи</h2><div className="stages">
+        {Object.entries(stages).map(([key,title])=><button type="button" className={board.stage===key?'selected':''} key={key}
+          aria-pressed={board.stage===key} disabled={!board.own || board.stage===key}
+          onClick={()=>act(()=>change({type:'stage',stage:key}))}>{title}</button>)}
+      </div></div>
+      <div className="timer"><span>Таймер</span><strong>{formatted}</strong>
+        {board.own && board.stage!=='done' && <Form label="Пуск" onSave={data=>change({type:'timer',seconds:Number(data.minutes)*60})}>
+          <input name="minutes" type="number" aria-label="Минуты" min="1" max="120" defaultValue="5" required/>
+          <button type="button" onClick={()=>act(()=>change({type:'timer',seconds:0}))}>Стоп</button>
+        </Form>}</div>
+    </section>
+    {board.own && <details className="panel controls"><summary>Настройки ведущего</summary>
+      <div className="controls-grid">
+        {board.stage==='collect' && <Form label="Сохранить видимость" onSave={data=>change({type:'privacy',hidden:Boolean(data.hidden),anonymous:Boolean(data.anonymous)})}>
+          <label className="check"><input name="hidden" type="checkbox" defaultChecked={board.hidden}/>Скрыть карточки других участников</label>
+          <label className="check"><input name="anonymous" type="checkbox" defaultChecked={board.anonymous}/>Анонимные карточки и комментарии</label>
+        </Form>}
+        <Form label="Переименовать" onSave={data=>change({type:'settings',title:data.title})}>
+          <label>Название<input name="title" defaultValue={board.title} required maxLength={100}/></label>
+        </Form>
+        {board.stage!=='done' && <Form label="Изменить лимит" onSave={data=>change({type:'budget',budget:Number(data.budget)})}>
+          <label>Голосов на участника<input name="budget" type="number" min="1" max="20" defaultValue={board.budget} required/></label>
+        </Form>}
+        <button className="danger" onClick={()=>{
+          if (confirm('Удалить доску и все её карточки и договорённости?')) act(async()=>{
+            await api(path,undefined,'DELETE'); location.hash='';
+          });
+        }}>Удалить доску</button>
+      </div>
+    </details>}
+    {err && <p className="error" role="alert">{err} <button onClick={()=>setErr('')}>Закрыть</button></p>}
+    <nav className="tabs" aria-label="Разделы доски">
+      {(['board','actions','history'] as const).map(key=><button key={key} aria-pressed={tab===key} className={tab===key?'selected':''}
+        onClick={()=>setTab(key)}>{{board:'Карточки',actions:'Договорённости',history:'История'}[key]}</button>)}
+    </nav>
+    {tab==='board' && <>
+      {(board.hidden || board.anonymous || board.stage==='vote') && <p className="muted">
+        {[board.hidden&&'Видны только ваши карточки',board.anonymous&&'Имена авторов скрыты',board.stage==='vote'&&'Осталось голосов: '+(board.budget-board.votesUsed)].filter(Boolean).join(' · ')}
+      </p>}
+      <div className="columns">
+        {board.columns.map((title,column)=>{
+          const cards=board.cards.filter(c=>c.column===column).sort((a,b)=>(b.votes??0)-(a.votes??0));
+          return <section className="column" key={title}>
+            <h2>{title}<span>{cards.length}</span></h2>
+            {cards.map(card=><CardView key={card.id} {...{card,board,change,act}}/>)}
+            {board.stage==='collect' && <Form label="+ Добавить карточку" reset onSave={data=>change({type:'cardAdd',column,text:data.text})}>
+              <textarea name="text" aria-label={'Карточка: '+title} placeholder="Запишите мысль…" required maxLength={2000}/>
+            </Form>}
+            {!cards.length && board.stage!=='collect' && <p className="muted">Карточек пока нет.</p>}
+          </section>;
+        })}
+      </div>
+    </>}
+    {tab==='actions' && <section className="panel records">
+      <h2>Договорённости</h2>
+      {!board.actions.length && <p className="muted">Договорённостей пока нет.</p>}
+      {board.actions.map(a=><article key={a.id}><p><strong>{a.text}</strong></p><p>{a.responsible} · {a.done?'Выполнено':'В работе'}</p>
+        {board.own && <>
+          <button onClick={()=>act(()=>change({type:'actionToggle',id:a.id}))}>{a.done?'Вернуть в работу':'Отметить выполненной'}</button>
+          <details><summary>Редактировать</summary>
+            <Form label="Сохранить" onSave={data=>change({...data,type:'actionEdit',id:a.id})}>
+              <label>Действие<input name="text" defaultValue={a.text} required maxLength={500}/></label>
+              <label>Ответственный<input name="responsible" defaultValue={a.responsible} required maxLength={80}/></label>
+            </Form>
+            <button className="danger" onClick={()=>{ if(confirm('Удалить договорённость?')) act(()=>change({type:'actionRemove',id:a.id})); }}>Удалить</button>
+          </details>
+        </>}
+      </article>)}
+      {board.own && board.stage==='actions' && <Form label="Добавить договорённость" reset onSave={data=>change({...data,type:'actionAdd'})}>
+        <label>Действие<input name="text" required maxLength={500}/></label>
+        <label>Ответственный<input name="responsible" required maxLength={80}/></label>
+      </Form>}
+    </section>}
+    {tab==='history' && <section className="panel records"><h2>История встречи</h2>
+      {!board.history.length && <p className="muted">Событий пока нет.</p>}
+      {board.history.map(h=><article key={h.id}><time dateTime={new Date(h.at).toISOString()}>{new Date(h.at).toLocaleString('ru-RU')}</time> {h.label}</article>)}
+    </section>}
+  </>;
+}
+
+function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;act:(work:()=>Promise<unknown>)=>void}) {
+  const update = (type:string, extra:object={})=>change({type,id:card.id,...extra});
+  return <article className="card">
+    <p className="card-body">{card.text}</p>
+    <p className="muted byline">{card.author||'Анонимно'}{card.mine?' · Ваша карточка':''}</p>
+    {card.votes!==null && <p className="result">Голосов: {card.votes}</p>}
+    {!board.hidden && <div className="reactions">
+      {card.reactions.map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}
+        onClick={()=>act(()=>update('reaction',{emoji:r.emoji}))}>{r.emoji} {r.count}</button>)}
+      {board.stage==='vote' && <button aria-pressed={card.voted} disabled={!card.voted&&board.votesUsed>=board.budget}
+        onClick={()=>act(()=>update('vote'))}>{card.voted?'Снять голос':'Голосовать'}</button>}
+    </div>}
+    {!board.hidden && <details><summary>Комментарии ({card.comments.length})</summary>
+      {card.comments.map(c=><div className="comment" key={c.id}><strong>{c.author||'Анонимно'}</strong><p>{c.text}</p></div>)}
+      {board.stage!=='done' && <Form label="Отправить" reset onSave={data=>update('comment',data)}>
+        <textarea name="text" aria-label="Комментарий" required maxLength={1000}/>
+      </Form>}
+    </details>}
+    {(board.own||card.mine) && ['collect','discuss'].includes(board.stage) && <details><summary>Редактировать карточку</summary>
+      <Form label="Сохранить" onSave={data=>update('cardEdit',{text:data.text,column:Number(data.column)})}>
+        <textarea name="text" aria-label="Текст карточки" defaultValue={card.text} required maxLength={2000}/>
+        <select name="column" aria-label="Колонка" defaultValue={card.column}>{board.columns.map((title,i)=><option key={title} value={i}>{title}</option>)}</select>
+      </Form>
+      <button className="danger" onClick={()=>{ if(confirm('Удалить карточку?')) act(()=>update('cardRemove')); }}>Удалить</button>
+    </details>}
+  </article>;
+}
+
+createRoot(document.getElementById('root')!).render(<App/>);

@@ -1,0 +1,189 @@
+import { randomUUID } from 'node:crypto';
+
+export const templates = {
+  classic: { label: 'Классика', columns: ['Что прошло хорошо', 'Что мешало', 'Что попробуем'] },
+  stop: { label: 'Начать · Прекратить · Продолжить', columns: ['Начать', 'Прекратить', 'Продолжить'] },
+  four: { label: '4L', columns: ['Понравилось', 'Научились', 'Не хватило', 'Хотелось бы'] }
+};
+const stages = ['collect', 'discuss', 'vote', 'actions', 'done'];
+const emoji = ['👍', '💜', '🎉'];
+export const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const demand = (yes, message = 'Недопустимое действие', status = 400) => {
+  if (!yes) throw fail(status, message);
+};
+export function string(value, max) {
+  demand(typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max, 'Проверьте длину поля');
+  return value.trim();
+}
+export function createBoard(input) {
+  demand(Object.hasOwn(templates, input.template), 'Выберите шаблон');
+  return {
+    title: string(input.title, 100), columns: templates[input.template].columns,
+    cards: [], actions: [], history: [], stage: 'collect', hidden: true, anonymous: false,
+    deadline: null, budget: 5, revision: 0
+  };
+}
+
+export function snapshot(row, user, names, now = Date.now()) {
+  const b = JSON.parse(row.data);
+  const own = row.owner === user;
+  const votesUsed = b.cards.filter(card => card.voters.includes(user)).length;
+  return {
+    ...b, id: row.id, own, now, votesUsed,
+    cards: b.cards.filter(card => !b.hidden || card.by === user).map(card => ({
+      id: card.id, text: card.text, column: card.column, mine: card.by === user,
+      author: b.anonymous ? null : names.get(card.by), voted: card.voters.includes(user),
+      votes: !b.hidden && ['actions', 'done'].includes(b.stage) ? card.voters.length : null,
+      comments: card.comments.map(c => ({ id: c.id, text: c.text, author: b.anonymous ? null : names.get(c.by) })),
+      reactions: emoji.map(e => ({ emoji: e, count: card.reactions[e].length, mine: card.reactions[e].includes(user) }))
+    }))
+  };
+}
+
+export function mutate(b, input, user, owner, now = Date.now()) {
+  const facilitator = () => demand(owner === user, 'Действие доступно ведущему', 403);
+  const column = () => {
+    demand(Number.isInteger(input.column) && input.column >= 0 && input.column < b.columns.length, 'Выберите колонку');
+    return input.column;
+  };
+  const visibleCard = () => {
+    const card = b.cards.find(c => c.id === input.id);
+    demand(card && (!b.hidden || card.by === user), 'Карточка не найдена', 404);
+    return card;
+  };
+  const editableCard = () => {
+    const card = visibleCard();
+    demand(card.by === user || owner === user, 'Редактировать может автор или ведущий', 403);
+    return card;
+  };
+  const action = () => {
+    const record = b.actions.find(a => a.id === input.id);
+    demand(record, 'Договорённость не найдена', 404);
+    return record;
+  };
+  let label;
+  demand(b.stage !== 'done' || ['stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings'].includes(input.type), 'Ретроспектива завершена', 409);
+  switch (input.type) {
+    case 'settings':
+      facilitator();
+      b.title = string(input.title, 100);
+      label = 'Изменено название';
+      break;
+    case 'stage': {
+      facilitator();
+      const next = stages.indexOf(input.stage);
+      demand(next !== -1, 'Неизвестный этап');
+      if (next >= 1) b.hidden = false;
+      if (next === 4) b.deadline = null;
+      b.stage = input.stage;
+      label = 'Изменён этап';
+      break;
+    }
+    case 'privacy':
+      facilitator();
+      demand(b.stage === 'collect', 'Настройки видимости доступны на этапе сбора');
+      demand(typeof input.hidden === 'boolean' && typeof input.anonymous === 'boolean');
+      demand(!b.anonymous || input.anonymous || b.cards.length === 0, 'Анонимность нельзя отключить после добавления карточек', 409);
+      b.hidden = input.hidden;
+      b.anonymous = input.anonymous;
+      label = 'Изменены настройки видимости';
+      break;
+    case 'timer':
+      facilitator();
+      demand(Number.isInteger(input.seconds) && input.seconds >= 0 && input.seconds <= 7200);
+      b.deadline = input.seconds ? now + input.seconds * 1000 : null;
+      label = input.seconds ? 'Таймер запущен' : 'Таймер остановлен';
+      break;
+    case 'budget':
+      facilitator();
+      demand(!b.cards.some(c => c.voters.length), 'Лимит можно изменить до первого голоса', 409);
+      demand(Number.isInteger(input.budget) && input.budget >= 1 && input.budget <= 20);
+      b.budget = input.budget;
+      label = 'Изменён лимит голосов';
+      break;
+    case 'cardAdd':
+      demand(b.stage === 'collect', 'Карточки добавляются на этапе сбора', 409);
+      demand(b.cards.length < 500, 'Достигнут лимит карточек', 409);
+      b.cards.push({
+        id: randomUUID(), text: string(input.text, 2000), column: column(), by: user,
+        comments: [], voters: [], reactions: Object.fromEntries(emoji.map(e => [e, []]))
+      });
+      label = 'Добавлена карточка';
+      break;
+    case 'cardEdit': {
+      demand(['collect', 'discuss'].includes(b.stage), 'Редактирование карточек закрыто', 409);
+      const card = editableCard();
+      card.text = string(input.text, 2000);
+      card.column = column();
+      label = 'Изменена карточка';
+      break;
+    }
+    case 'cardRemove': {
+      demand(['collect', 'discuss'].includes(b.stage), 'Удаление карточек закрыто', 409);
+      const card = editableCard();
+      b.cards = b.cards.filter(c => c.id !== card.id);
+      label = 'Удалена карточка';
+      break;
+    }
+    case 'comment': {
+      demand(!b.hidden, 'Карточки ещё скрыты', 409);
+      const card = visibleCard();
+      demand(card.comments.length < 100, 'Достигнут лимит комментариев', 409);
+      card.comments.push({ id: randomUUID(), text: string(input.text, 1000), by: user });
+      label = 'Добавлен комментарий';
+      break;
+    }
+    case 'reaction': {
+      demand(!b.hidden && emoji.includes(input.emoji));
+      const votes = visibleCard().reactions[input.emoji];
+      const index = votes.indexOf(user);
+      if (index >= 0) votes.splice(index, 1);
+      else votes.push(user);
+      break;
+    }
+    case 'vote': {
+      demand(b.stage === 'vote' && !b.hidden, 'Голосование закрыто', 409);
+      const voters = visibleCard().voters;
+      const index = voters.indexOf(user);
+      if (index >= 0) voters.splice(index, 1);
+      else {
+        demand(b.cards.filter(c => c.voters.includes(user)).length < b.budget, 'Все голоса использованы', 409);
+        voters.push(user);
+      }
+      break;
+    }
+    case 'actionAdd':
+      facilitator();
+      demand(b.stage === 'actions', 'Откройте этап договорённостей', 409);
+      demand(b.actions.length < 100, 'Достигнут лимит договорённостей', 409);
+      b.actions.push({ id: randomUUID(), text: string(input.text, 500), responsible: string(input.responsible, 80), done: false });
+      label = 'Добавлена договорённость';
+      break;
+    case 'actionEdit': {
+      facilitator();
+      const record = action();
+      record.text = string(input.text, 500);
+      record.responsible = string(input.responsible, 80);
+      label = 'Изменена договорённость';
+      break;
+    }
+    case 'actionRemove':
+      facilitator();
+      b.actions = b.actions.filter(a => a !== action());
+      label = 'Удалена договорённость';
+      break;
+    case 'actionToggle': {
+      facilitator();
+      const record = action();
+      record.done = !record.done;
+      label = record.done ? 'Выполнена договорённость' : 'Договорённость открыта повторно';
+      break;
+    }
+    default:
+      throw fail(400, 'Неизвестное действие');
+  }
+  if (label && (!b.hidden || !input.type.startsWith('card'))) {
+    b.history = [{ id: randomUUID(), label, at: now }, ...b.history].slice(0, 100);
+  }
+  b.revision++;
+}

@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { backup, DatabaseSync } from 'node:sqlite';
+import WebSocket from 'ws';
+import { makeApp } from '../server/app.mjs';
+
+const origin = 'http://retrospace.test';
+const setup = 'test-bootstrap';
+const password = 'test-password-123';
+
+async function fixture(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'retrospace-test-'));
+  const dbPath = join(dir, 'retro.db');
+  const app = await makeApp({ dbPath, origin, bootstrap: setup });
+  t.after(async () => { await app.close(); await rm(dir, { recursive: true, force: true }); });
+  const call = (method, url, payload, cookie, requestOrigin = origin) => app.inject({
+    method, url: '/api' + url, payload, headers: { origin: requestOrigin, ...(cookie ? { cookie } : {}) }
+  });
+  const expect = async (code, ...args) => {
+    const response = await call(...args);
+    assert.equal(response.statusCode, code, response.body);
+    return response;
+  };
+  const cookie = (response) => response.headers['set-cookie'].split(';')[0];
+  const register = (login, input) => expect(200, 'POST', '/register', { name: login, password, login, ...input });
+  const owner = cookie(await register('owner', { setup }));
+  const { id } = (await expect(201, 'POST', '/boards', { title: 'Спринт', template: 'classic' }, owner)).json();
+  const path = '/boards/' + id;
+  const change = (input, token = owner, status = 200) => expect(status, 'POST', path + '/change', input, token);
+  const issue = async () => (await expect(200, 'POST', path + '/invite', {}, owner)).json().url.split('=')[1];
+  return { app, dir, dbPath, call, expect, cookie, register, owner, id, path, change, issue };
+}
+
+test('регистрация, одноразовое приглашение, вход, выход и изоляция досок', async t => {
+  const f = await fixture(t);
+  await f.expect(403, 'POST', '/register', { name: 'other', login: 'other', password, setup });
+  await f.expect(403, 'POST', '/logout', {}, f.owner, 'https://other.example');
+  const invite = await f.issue();
+  const member = f.cookie(await f.register('member', { invite }));
+  await f.expect(403, 'POST', '/register', { name: 'later', login: 'later', password, invite });
+  await f.expect(401, 'GET', f.path);
+  await f.expect(403, 'POST', f.path + '/invite', {}, member);
+  await f.expect(403, 'DELETE', f.path, undefined, member);
+  const other = (await f.expect(201, 'POST', '/boards', { title: 'Другая', template: 'four' }, member)).json();
+  await f.expect(404, 'GET', '/boards/' + other.id, undefined, f.owner);
+  const second = await f.issue();
+  await f.expect(200, 'POST', '/join', { invite: second }, member);
+  await f.expect(404, 'POST', '/join', { invite: second }, member);
+  await f.expect(401, 'POST', '/login', { login: 'member', password: 'bad' });
+  const signedIn = f.cookie(await f.expect(200, 'POST', '/login', { login: 'member', password }));
+  await f.expect(200, 'POST', '/logout', {}, signedIn);
+  await f.expect(401, 'GET', f.path, undefined, signedIn);
+});
+
+test('WebSocket, параллельные карточки, приватность, голоса, таймер и история', async t => {
+  const f = await fixture(t);
+  const member = f.cookie(await f.register('member', { invite: await f.issue() }));
+  const service = await f.app.listen({ host:'127.0.0.1', port:0 });
+  const live = service.replace('http:', 'ws:') + '/api/live/' + f.id;
+  const ws = new WebSocket(live, { origin, headers:{ cookie: member } });
+  t.after(() => ws.terminate());
+  assert.equal((await once(ws, 'message'))[0].toString(), 'refresh');
+  const refresh = once(ws, 'message');
+  await f.change({ type:'privacy', hidden:true, anonymous:true });
+  assert.equal((await refresh)[0].toString(), 'refresh');
+  const [a] = await Promise.all([
+    f.change({ type:'cardAdd', column:0, text:'Первая' }),
+    f.change({ type:'cardAdd', column:1, text:'Вторая' }, member)
+  ]);
+  assert.equal(a.json().cards.length, 1);
+  const card = a.json().cards[0].id;
+  const before = (await f.expect(200, 'GET', f.path, undefined, member)).json();
+  assert.deepEqual(before.cards.map(c => c.text), ['Вторая']);
+  assert.ok(!JSON.stringify(before).includes('Первая'));
+  await f.change({ type:'comment', id:card, text:'Привет' }, member, 409);
+  await f.change({ type:'timer', seconds:30 }, member, 403);
+  const timer = (await f.change({ type:'timer', seconds:30 })).json();
+  assert.ok(timer.deadline - timer.now >= 29000);
+  await f.change({ type:'stage', stage:'discuss' });
+  await f.change({ type:'reaction', id:card, emoji:'👍' }, member);
+  const discussed = (await f.change({ type:'comment', id:card, text:'Предложение' }, member)).json();
+  assert.equal(discussed.cards.length, 2);
+  assert.equal(discussed.cards[0].author, null);
+  assert.equal(discussed.cards[0].comments[0].author, null);
+  assert.equal(discussed.cards[0].reactions[0].count, 1);
+  assert.ok(!Object.hasOwn(discussed.cards[0], 'by'));
+  await f.change({ type:'budget', budget:1 });
+  await f.change({ type:'stage', stage:'vote' });
+  const vote = (await f.change({ type:'vote', id:card }, member)).json();
+  assert.equal(vote.votesUsed, 1);
+  assert.equal(vote.cards[0].votes, null);
+  await f.change({ type:'vote', id:vote.cards[1].id }, member, 409);
+  const results = (await f.change({ type:'stage', stage:'actions' })).json();
+  assert.equal(results.cards[0].votes, 1);
+  const action = (await f.change({ type:'actionAdd', text:'Убрать блокер', responsible:'Команда' })).json().actions[0];
+  await f.change({ type:'actionToggle', id:action.id });
+  const done = (await f.change({ type:'stage', stage:'done' })).json();
+  assert.equal(done.actions[0].done, true);
+  assert.ok(done.history.some(entry => entry.label === 'Добавлена договорённость'));
+  assert.equal(done.deadline, null);
+  await f.change({ type:'cardAdd', column:0, text:'Поздно' }, member, 409);
+  ws.close();
+  await once(ws,'close');
+});
+
+test('онлайн-копия SQLite содержит данные из WAL и проходит проверку целостности', async t => {
+  const f = await fixture(t);
+  const source = new DatabaseSync(f.dbPath);
+  const copy = join(f.dir, 'backup.db');
+  try {
+    assert.equal(source.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
+    await backup(source, copy);
+  } finally { source.close(); }
+  const restored = new DatabaseSync(copy, { readOnly:true });
+  try {
+    assert.equal(restored.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+    assert.equal(restored.prepare('SELECT count(*) AS n FROM boards').get().n, 1);
+    assert.equal(restored.prepare('SELECT count(*) AS n FROM users').get().n, 1);
+  } finally { restored.close(); }
+});

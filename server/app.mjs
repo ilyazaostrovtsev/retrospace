@@ -1,0 +1,264 @@
+import Fastify from 'fastify';
+import websocket from '@fastify/websocket';
+import serveStatic from '@fastify/static';
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { openDb, transaction } from './db.mjs';
+import { templates, snapshot, mutate, createBoard, fail, string } from './board.mjs';
+
+const derive = promisify(scrypt);
+const hash = (value) => createHash('sha256').update(value).digest('hex');
+const secret = () => randomBytes(32).toString('base64url');
+const day = 86_400_000;
+const dummySalt = randomBytes(16).toString('hex');
+
+export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = false }) {
+  const secure = new URL(origin).protocol === 'https:';
+  const liveOrigin = origin.replace(/^http/, 'ws');
+  const cookie = (value, days) => `retrospace=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${days * 86400}${secure ? '; Secure' : ''}`;
+  const db = openDb(dbPath);
+  const app = Fastify({ logger, bodyLimit: 16000, trustProxy: '127.0.0.1' });
+  const sockets = new Set();
+  const attempts = new Map();
+  let activePasswords = 0;
+  await app.register(websocket, { options: { maxPayload: 512 } });
+
+  const userByToken = db.prepare(`SELECT u.id, u.name, s.expires FROM sessions s
+    JOIN users u ON u.id = s.user WHERE s.token = ? AND s.expires > ?`);
+  const queryBoard = db.prepare(`SELECT b.* FROM boards b JOIN members m ON m.board = b.id
+    WHERE b.id = ? AND m.user = ?`);
+  const namesByBoard = db.prepare('SELECT u.id,u.name FROM users u JOIN members m ON u.id=m.user WHERE m.board=?');
+  const getInvite = db.prepare('SELECT board FROM invites WHERE token=? AND expires>?');
+  const tokenOf = (request) => (request.headers.cookie ?? '').match(/(?:^|;\s*)retrospace=([\w-]{43})(?:;|$)/)?.[1];
+  const session = (token) => token && userByToken.get(hash(token), Date.now());
+  const canBootstrap = () => Boolean(bootstrap) && !db.prepare('SELECT 1 FROM users LIMIT 1').get();
+  const requiredUser = (request) => {
+    const user = session(tokenOf(request));
+    if (!user) throw fail(401, 'Войдите в аккаунт');
+    return user;
+  };
+  const boardFor = (id, user) => {
+    const row = queryBoard.get(id, user);
+    if (!row) throw fail(404, 'Доска не найдена');
+    return row;
+  };
+  const view = (row, user) => snapshot(row, user, new Map(namesByBoard.all(row.id).map(u => [u.id, u.name])));
+  const payload = (request) => {
+    if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) throw fail(400, 'Ожидаются данные формы');
+    return request.body;
+  };
+  const notify = (id) => {
+    for (const peer of sockets) {
+      if (peer.board !== id || peer.ws.readyState !== 1) continue;
+      if (!session(peer.token) || !queryBoard.get(id, peer.user)) peer.ws.close(1008);
+      else if (peer.ws.bufferedAmount > 8192) peer.ws.terminate();
+      else peer.ws.send('refresh');
+    }
+  };
+  const cleanup = setInterval(() => {
+    db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());
+    db.prepare('DELETE FROM invites WHERE expires<=?').run(Date.now());
+    for (const [ip, entry] of attempts) if (entry.until <= Date.now()) attempts.delete(ip);
+    for (const peer of sockets) {
+      if (!session(peer.token) || !peer.alive) peer.ws.terminate();
+      else {
+        peer.alive = false;
+        peer.ws.ping();
+      }
+    }
+  }, 25000);
+  cleanup.unref();
+  app.addHook('preClose', async () => {
+    clearInterval(cleanup);
+    for (const peer of sockets) peer.ws.terminate();
+  });
+  app.addHook('onClose', async () => db.close());
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff')
+      .header('Referrer-Policy', 'no-referrer')
+      .header('Content-Security-Policy', `default-src 'self'; connect-src 'self' ${liveOrigin}; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
+    if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.origin !== origin) {
+      throw fail(403, 'Недопустимый источник запроса');
+    }
+  });
+  app.setErrorHandler((error, request, reply) => {
+    const status = error.statusCode ?? 500;
+    if (status >= 500) request.log.error(error);
+    reply.code(status).send({ message: status >= 500 ? 'Внутренняя ошибка сервера' : error.message });
+  });
+
+  function limit(request) {
+    const ip = request.ip;
+    const now = Date.now();
+    const previous = attempts.get(ip);
+    const entry = previous && previous.until > now ? previous : { count: 0, until: now + 60000 };
+    if (entry.count >= 12 || activePasswords >= 2 || (!attempts.has(ip) && attempts.size >= 4096)) {
+      throw fail(429, 'Слишком много попыток. Попробуйте через минуту.');
+    }
+    entry.count++;
+    attempts.set(ip, entry);
+  }
+  async function passwordHash(password, salt) {
+    activePasswords++;
+    try {
+      return (await derive(password, salt, 64)).toString('hex');
+    } finally {
+      activePasswords--;
+    }
+  }
+  function signIn(reply, user) {
+    const raw = secret();
+    db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(hash(raw), user.id, Date.now() + 14 * day);
+    reply.header('Set-Cookie', cookie(raw, 14));
+    return { id: user.id, name: user.name };
+  }
+  function validLogin(value) {
+    const login = string(value, 64).toLowerCase();
+    if (!/^[a-z0-9._-]{3,64}$/.test(login)) throw fail(400, 'Логин: от 3 до 64 латинских букв, цифр, точек, дефисов или подчёркиваний');
+    return login;
+  }
+
+  app.get('/api/health', async () => ({ status: 'ok', database: db.prepare('SELECT 1 AS ok').get().ok }));
+  app.get('/api/me', async (request) => {
+    const user = session(tokenOf(request));
+    return { user: user ? { id: user.id, name: user.name } : null, setup: canBootstrap() };
+  });
+  app.post('/api/register', async (request, reply) => {
+    limit(request);
+    const input = payload(request);
+    const login = validLogin(input.login);
+    const name = string(input.name, 80);
+    if (typeof input.password !== 'string' || input.password.length < 12 || input.password.length > 128) {
+      throw fail(400, 'Пароль должен содержать от 12 до 128 символов');
+    }
+    const inviteHash = typeof input.invite === 'string' && input.invite.length === 43 ? hash(input.invite) : '';
+    const setupAllowed = () => typeof input.setup === 'string' && canBootstrap() &&
+      timingSafeEqual(Buffer.from(hash(input.setup)), Buffer.from(hash(bootstrap)));
+    if (!setupAllowed() && !getInvite.get(inviteHash, Date.now())) throw fail(403, 'Нужен действующий код настройки или приглашение');
+    const salt = randomBytes(16).toString('hex');
+    const password = salt + ':' + await passwordHash(input.password, salt);
+    const user = { id: randomUUID(), name };
+    return transaction(db, () => {
+      const invite = getInvite.get(inviteHash, Date.now());
+      if (!setupAllowed() && !invite) throw fail(403, 'Приглашение уже использовано или истекло');
+      if (db.prepare('SELECT 1 FROM users WHERE login=?').get(login)) throw fail(409, 'Логин уже занят');
+      db.prepare('INSERT INTO users VALUES (?,?,?,?)').run(user.id, login, name, password);
+      if (invite) {
+        db.prepare('INSERT INTO members VALUES (?,?)').run(invite.board, user.id);
+        db.prepare('DELETE FROM invites WHERE token=?').run(inviteHash);
+      }
+      return signIn(reply, user);
+    });
+  });
+  app.post('/api/login', async (request, reply) => {
+    limit(request);
+    const input = payload(request);
+    const login = validLogin(input.login);
+    if (typeof input.password !== 'string' || input.password.length > 128) throw fail(400, 'Проверьте пароль');
+    const user = db.prepare('SELECT * FROM users WHERE login=?').get(login);
+    const [salt, expected] = user?.password.split(':') ?? [dummySalt, '0'.repeat(128)];
+    const candidate = await passwordHash(input.password, salt);
+    if (!timingSafeEqual(Buffer.from(candidate, 'hex'), Buffer.from(expected, 'hex')) || !user) throw fail(401, 'Неверный логин или пароль');
+    return signIn(reply, user);
+  });
+  app.post('/api/logout', async (request, reply) => {
+    const raw = tokenOf(request);
+    if (raw) {
+      db.prepare('DELETE FROM sessions WHERE token=?').run(hash(raw));
+      for (const peer of sockets) if (peer.token === raw) peer.ws.close(1008);
+    }
+    reply.header('Set-Cookie', cookie('', 0));
+    return { ok: true };
+  });
+  app.get('/api/templates', async () => templates);
+  app.get('/api/boards', async (request) => {
+    const user = requiredUser(request);
+    return db.prepare('SELECT b.* FROM boards b JOIN members m ON m.board=b.id WHERE m.user=? ORDER BY b.rowid DESC')
+      .all(user.id).map(row => {
+        const { title, stage } = JSON.parse(row.data);
+        return { id: row.id, title, stage, own: row.owner === user.id };
+      });
+  });
+  app.post('/api/boards', async (request, reply) => {
+    const user = requiredUser(request);
+    const board = createBoard(payload(request));
+    const id = randomUUID();
+    transaction(db, () => {
+      db.prepare('INSERT INTO boards VALUES (?,?,?)').run(id, user.id, JSON.stringify(board));
+      db.prepare('INSERT INTO members VALUES (?,?)').run(id, user.id);
+    });
+    return reply.code(201).send({ id });
+  });
+  app.get('/api/boards/:id', async (request) => {
+    const { id } = requiredUser(request);
+    return view(boardFor(request.params.id, id), id);
+  });
+  app.post('/api/boards/:id/change', async (request) => {
+    const user = requiredUser(request);
+    const input = payload(request);
+    const id = request.params.id;
+    const state = transaction(db, () => {
+      const row = boardFor(id, user.id);
+      const board = JSON.parse(row.data);
+      mutate(board, input, user.id, row.owner);
+      row.data = JSON.stringify(board);
+      if (Buffer.byteLength(row.data) > 1024 * 1024) throw fail(409, 'Достигнут максимальный размер доски');
+      db.prepare('UPDATE boards SET data=? WHERE id=?').run(row.data, id);
+      return view(row, user.id);
+    });
+    notify(id);
+    return state;
+  });
+  app.delete('/api/boards/:id', async (request) => {
+    const user = requiredUser(request);
+    const row = boardFor(request.params.id, user.id);
+    if (row.owner !== user.id) throw fail(403, 'Удалить доску может ведущий');
+    db.prepare('DELETE FROM boards WHERE id=?').run(row.id);
+    notify(row.id);
+    return { ok: true };
+  });
+  app.post('/api/boards/:id/invite', async (request) => {
+    const user = requiredUser(request);
+    const row = boardFor(request.params.id, user.id);
+    if (row.owner !== user.id) throw fail(403, 'Приглашения создаёт ведущий');
+    const token = secret();
+    db.prepare('INSERT INTO invites VALUES (?,?,?)').run(hash(token), row.id, Date.now() + day);
+    return { url: origin + '/#invite=' + token };
+  });
+  app.post('/api/join', async (request) => {
+    const user = requiredUser(request);
+    const token = string(payload(request).invite, 64);
+    return transaction(db, () => {
+      const invite = getInvite.get(hash(token), Date.now());
+      if (!invite) throw fail(404, 'Приглашение использовано или истекло');
+      db.prepare('INSERT OR IGNORE INTO members VALUES (?,?)').run(invite.board, user.id);
+      db.prepare('DELETE FROM invites WHERE token=?').run(hash(token));
+      return { id: invite.board };
+    });
+  });
+  app.get('/api/live/:id', {
+    websocket: true,
+    preValidation: async (request) => {
+      if (request.headers.origin !== origin) throw fail(403, 'Недопустимый источник');
+      const user = requiredUser(request);
+      boardFor(request.params.id, user.id);
+      if (sockets.size >= 150) throw fail(503, 'Слишком много подключений');
+    }
+  }, (ws, request) => {
+    const token = tokenOf(request);
+    const peer = { ws, token, user: session(token).id, board: request.params.id, alive: true };
+    sockets.add(peer);
+    ws.on('close', () => sockets.delete(peer));
+    ws.on('pong', () => { peer.alive = true; });
+    ws.on('message', () => ws.close(1008));
+    ws.send('refresh');
+  });
+  if (staticDir && existsSync(resolve(staticDir, 'index.html'))) {
+    await app.register(serveStatic, { root: resolve(staticDir), index: false });
+    app.get('/', async (_, reply) => reply.header('Cache-Control', 'no-cache').sendFile('index.html'));
+  }
+  return app;
+}
