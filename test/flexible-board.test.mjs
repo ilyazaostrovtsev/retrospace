@@ -1,0 +1,21 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createBoard, mutate, snapshot } from '../server/board.mjs';
+test('optional stages and legacy reactions', () => {
+ const b=createBoard({title:'Test',template:'classic'});
+ const change=(input,user='owner')=>mutate(b,input,user,'owner');
+ assert.throws(()=>change({type:'stageConfig',enabledStages:[]},'guest'),{statusCode:403});
+ change({type:'stageConfig',enabledStages:[]});
+ change({type:'privacy',hidden:false,anonymous:false});
+ change({type:'cardAdd',column:0,text:'Test'});
+ const card=b.cards[0];
+ delete card.reactions['🌚'];
+ change({type:'reaction',id:card.id,emoji:'🌚'});
+ change({type:'vote',id:card.id});
+ change({type:'actionAdd',text:'Task',responsible:'Owner'});
+ const state=snapshot({id:'b',owner:'owner',data:JSON.stringify(b)},'owner',new Map());
+ assert.equal(state.cards[0].reactions.find(r=>r.emoji==='🌚').count,1);
+ assert.equal(state.cards[0].votes,1);
+ assert.deepEqual(state.enabledStages,[]);
+ assert.throws(()=>change({type:'stage',stage:'vote'}),{statusCode:400});
+});
