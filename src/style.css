@@ -215,3 +215,14 @@ button { font-weight:550; padding:.45rem .7rem }
 .compact-add form { position:absolute; right:0; top:100%; width:min(250px,85vw); z-index:5; background:var(--surface); padding:.75rem; border:1px solid var(--line); border-radius:6px; box-shadow:0 6px 20px #0002 }
 .workspace h1 .title-edit { font:inherit; border:0; background:transparent; padding:0; text-align:left }
 .credit { text-align:center; font-size:.7rem; color:var(--muted); padding:.35rem }
+
+/* Native top-layer reaction picker: independent of card and column overflow. */
+.emoji-popup { position:fixed; inset:0; margin:auto; width:min(280px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); box-shadow:0 12px 40px #0004; overflow:auto }
+.emoji-popup::backdrop { background:#10182055 }
+.emoji-popup-body { padding:12px }
+.emoji-popup header { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-size:14px }
+.emoji-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px }
+.workspace .card .reactions .emoji-grid button,.emoji-grid button { display:flex; justify-content:center; align-items:center; min-height:42px; font-size:23px; padding:4px; border-radius:8px }
+.emoji-popup[open] { animation:emoji-popup-in .14s ease-out }
+@keyframes emoji-popup-in { from { opacity:0; transform:scale(.96) } to { opacity:1; transform:scale(1) } }
+@media(prefers-reduced-motion:reduce) { .emoji-popup[open] { animation:none } }
