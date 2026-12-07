@@ -328,3 +328,20 @@ body { min-height:100dvh; background:radial-gradient(ellipse at 12% 0%,var(--was
 .theme-note { font-size:.75rem; margin:12px 0 0 }
 .theme-trigger { display:inline-flex; align-items:center; justify-content:center }
 @media(max-width:420px) { .theme-dialog-body { padding:12px } .theme-grid { gap:6px } .theme-choice { padding:5px } }
+
+.workspace .column { position:relative }
+.workspace .column-grip { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; cursor:grab; color:var(--muted); float:left; margin-right:4px; user-select:none }
+.workspace .card-grip { cursor:grab; color:var(--muted); flex:none; user-select:none; padding:2px }
+.workspace .column-grip:active,.workspace .card-grip:active { cursor:grabbing }
+.workspace .column[data-drop=true] { outline:2px dashed var(--accent); outline-offset:-2px }
+.workspace .column-settings { padding:8px; border-radius:6px; font-size:.78rem; clear:both }
+.workspace .column-order { display:grid; grid-template-columns:minmax(0,1fr) 28px 28px; align-items:center; gap:4px; margin-bottom:6px }
+.workspace .column-order button,.workspace .column-settings .compact-edit-form button,.workspace .card-compose .compact-edit-form button { width:28px; height:28px; min-height:28px; padding:0; display:inline-grid; place-items:center; font-size:16px; line-height:1; border-radius:5px; justify-self:end }
+.workspace .column-settings .compact-edit-form fieldset { display:grid; gap:5px; grid-template-columns:minmax(0,1fr) 28px; align-items:end }
+.workspace .column-settings .compact-edit-form label { grid-column:1; margin:0; min-width:0; font-size:.72rem }
+.workspace .column-settings .compact-edit-form input,.workspace .column-settings .compact-edit-form select { min-width:0; width:100%; padding:5px; font-size:.78rem; margin:2px 0 0 }
+.workspace .column-settings .compact-edit-form button[aria-label="Удалить колонку"] { background:transparent; color:var(--danger); border-color:var(--line) }
+.workspace .compose-toggle { width:100%; min-height:28px; padding:2px; background:color-mix(in srgb,var(--accent) 12%,transparent); border:0; border-radius:5px }
+.workspace .card-compose .compact-edit-form fieldset { display:grid; gap:4px }
+.workspace .card-compose textarea { min-height:48px; font-size:.8rem }
+.workspace .card-drag-wrap { min-width:0 }
