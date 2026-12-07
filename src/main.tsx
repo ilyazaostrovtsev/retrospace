@@ -14,7 +14,7 @@ type Card = {
   reactions:{emoji:string; count:number; mine:boolean}[];
 };
 type Board = Summary & {
-  boardTheme:string|null; timerTone:'chime'|'soft'|'bell'; timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null;
+  boardTheme:string|null; timerTone:'chime'|'soft'|'bell'; timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
   now:number; budget:number; votesUsed:number; revision:number;
   accents:(keyof typeof accents)[]; publicKey:string|null; columnVersion:number;
   actions:{id:string; text:string; responsible:string; done:boolean}[];
@@ -272,7 +272,9 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const sound = useTimerSound(board?.deadline ?? null,tick+clock,board?.timerSound ?? false,board?.timerTone ?? 'chime');
   const path = '/boards/'+encodeURIComponent(id);
   const accept = (data:Board) => {
-    setClock(data.now-Date.now());
+    const received=Date.now();
+    setClock(data.now-received);
+    setTick(received);
     setBoard(previous=>previous && previous.revision>data.revision ? previous : data);
   };
 
@@ -330,7 +332,9 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     void work().catch(error=>setErr(errorText(error)));
   };
   if (!board) return <><a href="#" className="back-link"><svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg> Все доски</a><p role={err?'alert':undefined}>{err||'Загрузка…'}</p></>;
-  const remaining = Math.max(0, Math.ceil(((board.deadline??0) - tick - clock)/1000));
+  const remaining = Math.max(0, Math.ceil((board.pausedMs ?? ((board.deadline??0) - tick - clock))/1000));
+  const running=!!board.deadline && remaining>0;
+  const paused=!!board.pausedMs;
   const formatted = String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');
 
   return <>
@@ -371,6 +375,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
       </div>
     </section>
     <section className="panel controls"><h2>Оформление доски</h2><p className="muted">Общая тема применяется у всех участников.</p><button type="button" aria-pressed={!board.boardTheme} onClick={()=>act(()=>change({type:'boardTheme',theme:null}))}>Личные темы участников</button><div className="theme-grid board-theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={board.boardTheme===id} onClick={()=>act(()=>change({type:'boardTheme',theme:id}))}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{name}</strong>{board.boardTheme===id&&<span>✓</span>}</div><small>{desc}</small></button>)}</div></section>
+    {board.isOwner && <section className="panel controls"><h2>Ведущие доски</h2><p className="muted">Пригласите коллегу обычной ссылкой. После регистрации или входа и присоединения назначьте его ведущим здесь. Права можно отозвать.</p>{board.members.map(m=><label key={m.id}><input type="checkbox" checked={m.facilitator} onChange={e=>act(()=>change({type:'facilitator',id:m.id,enabled:e.target.checked}))}/> {m.name}</label>)}</section>}
     <section className="panel controls"><h2>Сигнал таймера</h2><label>Мелодия<select value={board.timerTone} disabled={board.stage==='done'} onChange={e=>act(()=>change({type:'timerTone',tone:e.target.value}))}><option value="chime">Три ноты</option><option value="soft">Мягкий сигнал</option><option value="bell">Колокольчик</option></select></label></section>
     <section className="panel controls"><h2>Этапы встречи</h2>
       <Form key={board.enabledStages.join(',')} label="Сохранить этапы" onSave={data=>change({type:'stageConfig',enabledStages:Object.keys(stages).filter(key=>Boolean(data[key]))})}>
@@ -389,10 +394,10 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
         {board.own && <button type="button" aria-pressed={board.timerSound} disabled={board.stage==='done'} onClick={()=>act(async()=>{if(!board.timerSound) void sound.unlock().catch(()=>{}); await change({type:'timerSound',enabled:!board.timerSound});})}>{board.timerSound?'🔔 Звук всем':'🔕 Звук всем'}</button>}
         {!board.own && board.timerSound && <span className="muted">🔔 Звук включён ведущим</span>}
         {board.timerSound && !sound.enabled && <button type="button" onClick={()=>act(sound.unlock)}>Разрешить звук</button>}
-        {board.own && board.stage!=='done' && <Form label="Пуск" onSave={data=>change({type:'timer',seconds:Number(data.minutes)*60})}>
+        {board.own && board.stage!=='done' && !running && !paused && <Form label="Пуск" onSave={data=>change({type:'timer',seconds:Number(data.minutes)*60})}>
           <input name="minutes" type="number" aria-label="Минуты" min="1" max="120" defaultValue="5" required/>
-          <button type="button" onClick={()=>act(()=>change({type:'timer',seconds:0}))}>Стоп</button>
-        </Form>}</div>
+        </Form>}
+        {board.own && board.stage!=='done' && (running||paused) && <><button type="button" onClick={()=>act(()=>change({type:paused?'timerResume':'timerPause'}))}>{paused?'Продолжить':'Пауза'}</button><button type="button" onClick={()=>act(()=>change({type:'timer',seconds:0}))}>Стоп</button></>}</div>
     </section>
     {err && <p className="error" role="alert">{err} <button onClick={()=>setErr('')}>Закрыть</button></p>}
     <nav className="tabs" aria-label="Разделы доски">
