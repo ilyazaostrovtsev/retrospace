@@ -30,7 +30,7 @@ export function snapshot(row, user, names, now = Date.now()) {
   const own = row.owner === user;
   const votesUsed = b.cards.filter(card => card.voters.includes(user)).length;
   return {
-    enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
+    timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
     deadline: b.deadline, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
     id: row.id, own, now, votesUsed, columnVersion: b.columnVersion ?? 0,
     accents: b.columns.map((_, index) => b.accents?.[index] ?? accents[index % accents.length]),
@@ -171,6 +171,12 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       b.hidden = input.hidden;
       b.anonymous = input.anonymous;
       label = 'Изменены настройки видимости';
+      break;
+    case 'timerSound':
+      facilitator();
+      demand(typeof input.enabled === 'boolean');
+      b.timerSound = input.enabled;
+      label = input.enabled ? 'Включён звук таймера' : 'Выключен звук таймера';
       break;
     case 'timer':
       facilitator();
