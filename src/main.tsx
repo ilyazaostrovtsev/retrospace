@@ -456,6 +456,8 @@ function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;a
   const update = (type:string, extra:object={})=>change({type,id:card.id,...extra});
   const [editing,setEditing] = useState(false);
   const [commentsOpen,setCommentsOpen] = useState(false);
+  const reactionDialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{if(board.hidden || board.stage==='done') reactionDialog.current?.close();},[board.hidden,board.stage]);
   const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
   return <article className="card" data-card-id={card.id}>
     <div className="card-heading"><p className="card-body">{card.text}</p>
@@ -466,7 +468,7 @@ function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;a
     {!board.hidden && <div className="reactions">
       {card.reactions.filter((r,i)=>i<3 || r.count>0).map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}
         onClick={()=>act(()=>update('reaction',{emoji:r.emoji}))}>{r.emoji} {r.count}</button>)}
-      {board.stage!=='done' && <details className="reaction-picker"><summary aria-label="Другие реакции">···</summary><div>{card.reactions.map(r=><button key={r.emoji} type="button" aria-pressed={r.mine} onClick={()=>act(()=>update('reaction',{emoji:r.emoji}))}>{r.emoji}</button>)}</div></details>}
+      {board.stage!=='done' && <><button type="button" aria-label="Другие реакции" aria-haspopup="dialog" title="Другие реакции" onClick={()=>reactionDialog.current?.showModal()}>···</button><dialog ref={reactionDialog} className="emoji-popup" aria-label="Выберите реакцию" onClick={e=>{if(e.target===e.currentTarget)reactionDialog.current?.close();}}><div className="emoji-popup-body"><header><strong>Реакции</strong><button type="button" aria-label="Закрыть" onClick={()=>reactionDialog.current?.close()}>×</button></header><div className="emoji-grid">{card.reactions.map(r=><button key={r.emoji} type="button" aria-label={r.emoji} aria-pressed={r.mine} onClick={()=>{reactionDialog.current?.close();act(()=>update('reaction',{emoji:r.emoji}));}}>{r.emoji}</button>)}</div></div></dialog></>}
       {(board.enabledStages.length===0 || board.stage==='vote' || card.votes!==null) && <button className="card-icon" type="button" aria-label={card.voted?'Снять голос':'Голосовать'} title={card.voted?'Снять голос':'Голосовать'} aria-pressed={card.voted} disabled={!(board.enabledStages.length===0 || board.stage==='vote') || (!card.voted&&board.votesUsed>=board.budget)}
         onClick={()=>act(()=>update('vote'))}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 12 3 3 7-8M5 4h14v16H5z"/></svg>{card.votes ?? (card.voted?1:0)}</button>}
       <button className="card-icon" type="button" aria-label={'Комментарии: '+card.comments.length} title="Комментарии" aria-expanded={commentsOpen} onClick={()=>setCommentsOpen(v=>!v)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg>{card.comments.length}</button>
