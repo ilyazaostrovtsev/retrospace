@@ -17,9 +17,10 @@ export function string(value, max) {
   return value.trim();
 }
 export function createBoard(input) {
-  demand(Object.hasOwn(templates, input.template), 'Выберите шаблон');
+  demand(input.template === 'custom' || Object.hasOwn(templates, input.template), 'Выберите шаблон');
+  if(input.template === 'custom') demand(Array.isArray(input.columns) && input.columns.length >= 1 && input.columns.length <= 12, 'От 1 до 12 колонок');
   return {
-    title: string(input.title, 100), columns: templates[input.template].columns,
+    title: string(input.title, 100), columns: input.template === 'custom' ? input.columns.map(c=>string(c,60)) : [...templates[input.template].columns],
     cards: [], actions: [], history: [], stage: 'collect', hidden: true, anonymous: false,
     deadline: null, budget: 5, revision: 0
   };
@@ -30,7 +31,7 @@ export function snapshot(row, user, names, now = Date.now()) {
   const own = row.owner === user;
   const votesUsed = b.cards.filter(card => card.voters.includes(user)).length;
   return {
-    timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
+    timerTone: b.timerTone ?? 'chime', timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
     deadline: b.deadline, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
     id: row.id, own, now, votesUsed, columnVersion: b.columnVersion ?? 0,
     accents: b.columns.map((_, index) => b.accents?.[index] ?? accents[index % accents.length]),
@@ -171,6 +172,12 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       b.hidden = input.hidden;
       b.anonymous = input.anonymous;
       label = 'Изменены настройки видимости';
+      break;
+    case 'timerTone':
+      facilitator();
+      demand(['chime','soft','bell'].includes(input.tone));
+      b.timerTone = input.tone;
+      label = 'Изменён сигнал таймера';
       break;
     case 'timerSound':
       facilitator();
