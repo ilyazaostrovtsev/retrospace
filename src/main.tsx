@@ -14,7 +14,7 @@ type Card = {
   reactions:{emoji:string; count:number; mine:boolean}[];
 };
 type Board = Summary & {
-  enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null;
+  timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null;
   now:number; budget:number; votesUsed:number; revision:number;
   accents:(keyof typeof accents)[]; publicKey:string|null; columnVersion:number;
   actions:{id:string; text:string; responsible:string; done:boolean}[];
@@ -111,7 +111,7 @@ function App() {
         {user && <button onClick={()=>void api('/logout',{}).then(signedOut).catch(err=>setError(errorText(err)))}>Выйти</button>}
       </div>
     </div></header>
-    <main>
+    <main className={boardId?'workspace':undefined}>
       {error && <p className="error" role="alert">{error}</p>}
       {guest && <section className="auth panel"><h1>Гостевой вход</h1>
         {error ? <a href="#" onClick={()=>setError('')}>← На главную</a> : <p>Открываем доску…</p>}
@@ -181,7 +181,7 @@ function Dashboard() {
 }
 
 type Change = (data:object)=>Promise<Board>;
-function useTimerSound(deadline:number|null, now:number) {
+function useTimerSound(deadline:number|null, now:number, shared:boolean) {
   const context = useRef<AudioContext|null>(null);
   const armed = useRef<number|null>(null);
   const played = useRef<number|null>(null);
@@ -189,7 +189,7 @@ function useTimerSound(deadline:number|null, now:number) {
 
   useEffect(()=>()=>{ if (context.current) void context.current.close(); },[]);
   useEffect(()=>{
-    if (!enabled || !deadline) { armed.current=null; return; }
+    if (!shared || !deadline) { armed.current=null; return; }
     if (now < deadline) { armed.current=deadline; return; }
     const audio=context.current;
     if (!audio || audio.state!=='running' || armed.current!==deadline || played.current===deadline) return;
@@ -206,15 +206,20 @@ function useTimerSound(deadline:number|null, now:number) {
       tone.start(start);
       tone.stop(start+0.17);
     }
-  },[deadline,now,enabled]);
+  },[deadline,now,enabled,shared]);
 
-  const toggle = async () => {
-    if (enabled) { setEnabled(false); return; }
+  const unlock = async () => {
     context.current ??= new AudioContext();
     await context.current.resume();
-    setEnabled(true);
+    setEnabled(context.current.state==='running');
   };
-  return { enabled, toggle };
+  useEffect(()=>{
+    const gesture = () => { if (!context.current || context.current.state!=='running') void unlock().catch(()=>{}); };
+    window.addEventListener('pointerup',gesture);
+    window.addEventListener('keydown',gesture);
+    return ()=>{ window.removeEventListener('pointerup',gesture); window.removeEventListener('keydown',gesture); };
+  },[]);
+  return { enabled, unlock };
 }
 
 function AccentSelect({value='violet'}:{value?:keyof typeof accents}) {
@@ -234,7 +239,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const [tab,setTab] = useState<'board'|'actions'|'history'>('board');
   const [tick,setTick] = useState(Date.now);
   const [clock,setClock] = useState(0);
-  const sound = useTimerSound(board?.deadline ?? null,tick+clock);
+  const sound = useTimerSound(board?.deadline ?? null,tick+clock,board?.timerSound ?? false);
   const path = '/boards/'+encodeURIComponent(id);
   const accept = (data:Board) => {
     setClock(data.now-Date.now());
@@ -349,7 +354,9 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
           onClick={()=>act(()=>change({type:'stage',stage:key}))}>{title}</button>)}
       </div></div>}
       <div className="timer"><span>Таймер</span><strong>{formatted}</strong>
-        <button type="button" aria-pressed={sound.enabled} onClick={()=>act(sound.toggle)}>{sound.enabled?'Звук включён':'Включить звук'}</button>
+        {board.own && <button type="button" aria-pressed={board.timerSound} disabled={board.stage==='done'} onClick={()=>act(async()=>{if(!board.timerSound) void sound.unlock().catch(()=>{}); await change({type:'timerSound',enabled:!board.timerSound});})}>{board.timerSound?'🔔 Звук всем':'🔕 Звук всем'}</button>}
+        {!board.own && board.timerSound && <span className="muted">🔔 Звук включён ведущим</span>}
+        {board.timerSound && !sound.enabled && <button type="button" onClick={()=>act(sound.unlock)}>Разрешить звук</button>}
         {board.own && board.stage!=='done' && <Form label="Пуск" onSave={data=>change({type:'timer',seconds:Number(data.minutes)*60})}>
           <input name="minutes" type="number" aria-label="Минуты" min="1" max="120" defaultValue="5" required/>
           <button type="button" onClick={()=>act(()=>change({type:'timer',seconds:0}))}>Стоп</button>
@@ -384,10 +391,10 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
             </select></label>
           </Form>}
         </section></details> : <h2>{title}<span>{cards.length}</span></h2>}
-            {cards.map(card=><CardView key={card.id} {...{card,board,change,act}}/>)}
-            {(board.enabledStages.length===0 || board.stage==='collect') && <Form label="+ Добавить карточку" reset onSave={data=>change({type:'cardAdd',column,text:data.text})}>
+            {(board.enabledStages.length===0 || board.stage==='collect') && <details className="card-compose"><summary aria-label={'Добавить карточку: '+title}>+</summary><Form label="Добавить" reset onSave={data=>change({type:'cardAdd',column,text:data.text})}>
               <textarea name="text" aria-label={'Карточка: '+title} placeholder="Запишите мысль…" required maxLength={2000}/>
-            </Form>}
+            </Form></details>}
+            {cards.map(card=><CardView key={card.id} {...{card,board,change,act}}/>)}
             {!cards.length && board.stage!=='collect' && <p className="muted">Карточек пока нет.</p>}
           </section>;
         })}
