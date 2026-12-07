@@ -7,6 +7,7 @@ export const templates = {
 };
 const stages = ['collect', 'discuss', 'vote', 'actions', 'done'];
 const emoji = ['👍', '💜', '🎉'];
+const accents = ['violet', 'green', 'blue', 'amber', 'rose'];
 export const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const demand = (yes, message = 'Недопустимое действие', status = 400) => {
   if (!yes) throw fail(status, message);
@@ -29,12 +30,16 @@ export function snapshot(row, user, names, now = Date.now()) {
   const own = row.owner === user;
   const votesUsed = b.cards.filter(card => card.voters.includes(user)).length;
   return {
-    ...b, id: row.id, own, now, votesUsed,
+    title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
+    deadline: b.deadline, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
+    id: row.id, own, now, votesUsed, columnVersion: b.columnVersion ?? 0,
+    accents: b.columns.map((_, index) => b.accents?.[index] ?? accents[index % accents.length]),
+    publicKey: own ? b.publicKey ?? null : null,
     cards: b.cards.filter(card => !b.hidden || card.by === user).map(card => ({
       id: card.id, text: card.text, column: card.column, mine: card.by === user,
-      author: b.anonymous ? null : names.get(card.by), voted: card.voters.includes(user),
+      author: b.anonymous ? null : names.get(card.by) ?? null, voted: card.voters.includes(user),
       votes: !b.hidden && ['actions', 'done'].includes(b.stage) ? card.voters.length : null,
-      comments: card.comments.map(c => ({ id: c.id, text: c.text, author: b.anonymous ? null : names.get(c.by) })),
+      comments: card.comments.map(c => ({ id: c.id, text: c.text, author: b.anonymous ? null : names.get(c.by) ?? null })),
       reactions: emoji.map(e => ({ emoji: e, count: card.reactions[e].length, mine: card.reactions[e].includes(user) }))
     }))
   };
@@ -43,8 +48,15 @@ export function snapshot(row, user, names, now = Date.now()) {
 export function mutate(b, input, user, owner, now = Date.now()) {
   const facilitator = () => demand(owner === user, 'Действие доступно ведущему', 403);
   const column = () => {
+    demand(input.columnVersion === undefined || input.columnVersion === (b.columnVersion ?? 0),
+      'Колонки изменились. Проверьте выбор и повторите действие.', 409);
     demand(Number.isInteger(input.column) && input.column >= 0 && input.column < b.columns.length, 'Выберите колонку');
     return input.column;
+  };
+  const columnAccent = () => {
+    demand(accents.includes(input.accent), 'Выберите цвет колонки');
+    b.accents ??= b.columns.map((_, index) => accents[index % accents.length]);
+    return input.accent;
   };
   const visibleCard = () => {
     const card = b.cards.find(c => c.id === input.id);
@@ -62,13 +74,56 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     return record;
   };
   let label;
-  demand(b.stage !== 'done' || ['stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings'].includes(input.type), 'Ретроспектива завершена', 409);
+  demand(b.stage !== 'done' || ['stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public'].includes(input.type), 'Ретроспектива завершена', 409);
   switch (input.type) {
     case 'settings':
       facilitator();
       b.title = string(input.title, 100);
       label = 'Изменено название';
       break;
+    case 'public':
+      facilitator();
+      demand(typeof input.enabled === 'boolean');
+      b.publicKey = input.enabled ? b.publicKey ?? randomUUID() : null;
+      label = input.enabled ? 'Открыт доступ по ссылке' : 'Закрыт доступ по ссылке';
+      break;
+    case 'columnAdd': {
+      facilitator();
+      demand(b.columns.length < 12, 'Можно добавить до 12 колонок', 409);
+      const accent = columnAccent();
+      b.columns.push(string(input.name, 60));
+      b.accents.push(accent);
+      label = 'Добавлена колонка';
+      break;
+    }
+    case 'columnEdit': {
+      facilitator();
+      const index = column();
+      b.accents ??= b.columns.map((_, i) => accents[i % accents.length]);
+      b.columns[index] = string(input.name, 60);
+      b.accents[index] = columnAccent();
+      label = 'Изменена колонка';
+      break;
+    }
+    case 'columnRemove': {
+      facilitator();
+      const index = column();
+      demand(b.columns.length > 1, 'Оставьте хотя бы одну колонку', 409);
+      const destination = input.destination;
+      const occupied = b.cards.some(card => card.column === index);
+      demand(!occupied || (Number.isInteger(destination) && destination >= 0 &&
+        destination < b.columns.length && destination !== index), 'Выберите колонку для переноса карточек');
+      for (const card of b.cards) {
+        if (card.column === index) card.column = destination;
+        if (card.column > index) card.column--;
+      }
+      b.accents ??= b.columns.map((_, i) => accents[i % accents.length]);
+      b.columns.splice(index, 1);
+      b.accents.splice(index, 1);
+      b.columnVersion = (b.columnVersion ?? 0) + 1;
+      label = 'Удалена колонка';
+      break;
+    }
     case 'stage': {
       facilitator();
       const next = stages.indexOf(input.stage);

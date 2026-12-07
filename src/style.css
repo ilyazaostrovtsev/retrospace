@@ -79,6 +79,18 @@ button.selected,button[aria-pressed=true]:not(.primary) { border-color: var(--ac
 .column { border-radius: 1rem; background: var(--soft); border: 1px solid var(--line); padding: .8rem; min-width: 0 }
 .column h2 { display:flex; justify-content:space-between; gap:.3rem; padding-top:.2rem }
 .column h2 span { color:var(--muted); font-size:.9rem }
+.column[data-accent] { border-top: 4px solid var(--column-accent, #926de3) }
+.column[data-accent=green] { --column-accent: #38a177 }
+.column[data-accent=blue] { --column-accent: #4a93da }
+.column[data-accent=amber] { --column-accent: #c58f23 }
+.column[data-accent=rose] { --column-accent: #d66a90 }
+.share { display: grid; gap: .55rem; margin-top: .75rem; justify-items: start }
+.share label { width: 100% }
+.column-settings { padding: .65rem; border: 1px solid var(--line); border-radius: .65rem }
+.card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem }
+.card-heading .card-body { min-width: 0 }
+.pencil { flex: 0 0 auto; padding: 0; width: 2rem; height: 2rem; font-size: 1.15rem }
+.card-edit { margin-top: .65rem }
 .column .card { margin-bottom: .6rem }
 .card-body,.comment p { white-space: pre-wrap }
 .byline,time { font-size: .84rem }

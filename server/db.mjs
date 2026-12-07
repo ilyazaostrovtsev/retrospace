@@ -27,6 +27,11 @@ export function openDb(path) {
       token TEXT PRIMARY KEY, board TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
       expires INTEGER NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS guests (
+      token TEXT NOT NULL, id TEXT NOT NULL, board TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+      expires INTEGER NOT NULL, PRIMARY KEY (token, board)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS guests_by_board ON guests(board);
   `);
   return db;
 }

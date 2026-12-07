@@ -17,7 +17,7 @@ const dummySalt = randomBytes(16).toString('hex');
 export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = false }) {
   const secure = new URL(origin).protocol === 'https:';
   const liveOrigin = origin.replace(/^http/, 'ws');
-  const cookie = (value, days) => `retrospace=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${days * 86400}${secure ? '; Secure' : ''}`;
+  const cookie = (value, days, name = 'retrospace') => `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${days * 86400}${secure ? '; Secure' : ''}`;
   const db = openDb(dbPath);
   const app = Fastify({ logger, bodyLimit: 16000, trustProxy: '127.0.0.1' });
   const sockets = new Set();
@@ -32,7 +32,9 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
   const namesByBoard = db.prepare('SELECT u.id,u.name FROM users u JOIN members m ON u.id=m.user WHERE m.board=?');
   const getInvite = db.prepare('SELECT board FROM invites WHERE token=? AND expires>?');
   const tokenOf = (request) => (request.headers.cookie ?? '').match(/(?:^|;\s*)retrospace=([\w-]{43})(?:;|$)/)?.[1];
+  const guestTokenOf = (request) => (request.headers.cookie ?? '').match(/(?:^|;\s*)retrospace_guest=([\w-]{43})(?:;|$)/)?.[1];
   const session = (token) => token && userByToken.get(hash(token), Date.now());
+  const guestSession = db.prepare('SELECT id FROM guests WHERE token=? AND board=? AND expires>?');
   const canBootstrap = () => Boolean(bootstrap) && !db.prepare('SELECT 1 FROM users LIMIT 1').get();
   const requiredUser = (request) => {
     const user = session(tokenOf(request));
@@ -44,6 +46,20 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     if (!row) throw fail(404, 'Доска не найдена');
     return row;
   };
+  const access = (request, id) => {
+    const token = tokenOf(request);
+    const user = session(token);
+    const memberBoard = user && queryBoard.get(id, user.id);
+    if (memberBoard) return { user: user.id, row: memberBoard, token, guest: false };
+    const guestToken = guestTokenOf(request);
+    const guest = guestToken && guestSession.get(hash(guestToken), id, Date.now());
+    const row = guest && db.prepare('SELECT * FROM boards WHERE id=?').get(id);
+    if (row && JSON.parse(row.data).publicKey) return { user: guest.id, row, token: guestToken, guest: true };
+    throw fail(user ? 404 : 401, user ? 'Доска не найдена' : 'Войдите или откройте ссылку гостевого доступа');
+  };
+  const canListen = (peer) => peer.guest
+    ? Boolean(guestSession.get(hash(peer.token), peer.board, Date.now()))
+    : Boolean(session(peer.token) && queryBoard.get(peer.board, peer.user));
   const view = (row, user) => snapshot(row, user, new Map(namesByBoard.all(row.id).map(u => [u.id, u.name])));
   const payload = (request) => {
     if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) throw fail(400, 'Ожидаются данные формы');
@@ -52,7 +68,7 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
   const notify = (id) => {
     for (const peer of sockets) {
       if (peer.board !== id || peer.ws.readyState !== 1) continue;
-      if (!session(peer.token) || !queryBoard.get(id, peer.user)) peer.ws.close(1008);
+      if (!canListen(peer)) peer.ws.close(1008);
       else if (peer.ws.bufferedAmount > 8192) peer.ws.terminate();
       else peer.ws.send('refresh');
     }
@@ -60,9 +76,10 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
   const cleanup = setInterval(() => {
     db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());
     db.prepare('DELETE FROM invites WHERE expires<=?').run(Date.now());
+    db.prepare('DELETE FROM guests WHERE expires<=?').run(Date.now());
     for (const [ip, entry] of attempts) if (entry.until <= Date.now()) attempts.delete(ip);
     for (const peer of sockets) {
-      if (!session(peer.token) || !peer.alive) peer.ws.terminate();
+      if (!canListen(peer) || !peer.alive) peer.ws.terminate();
       else {
         peer.alive = false;
         peer.ws.ping();
@@ -90,12 +107,13 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     reply.code(status).send({ message: status >= 500 ? 'Внутренняя ошибка сервера' : error.message });
   });
 
-  function limit(request) {
-    const ip = request.ip;
+  function limit(request, guest = false) {
+    const ip = (guest ? 'guest:' : 'auth:') + request.ip;
     const now = Date.now();
     const previous = attempts.get(ip);
     const entry = previous && previous.until > now ? previous : { count: 0, until: now + 60000 };
-    if (entry.count >= 12 || activePasswords >= 2 || (!attempts.has(ip) && attempts.size >= 4096)) {
+    if (entry.count >= (guest ? 60 : 12) || (!guest && activePasswords >= 2) ||
+        (!attempts.has(ip) && attempts.size >= 4096)) {
       throw fail(429, 'Слишком много попыток. Попробуйте через минуту.');
     }
     entry.count++;
@@ -193,24 +211,45 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     return reply.code(201).send({ id });
   });
   app.get('/api/boards/:id', async (request) => {
-    const { id } = requiredUser(request);
-    return view(boardFor(request.params.id, id), id);
+    const { row, user } = access(request, request.params.id);
+    return view(row, user);
   });
   app.post('/api/boards/:id/change', async (request) => {
-    const user = requiredUser(request);
     const input = payload(request);
     const id = request.params.id;
     const state = transaction(db, () => {
-      const row = boardFor(id, user.id);
+      const { row, user } = access(request, id);
       const board = JSON.parse(row.data);
-      mutate(board, input, user.id, row.owner);
+      mutate(board, input, user, row.owner);
       row.data = JSON.stringify(board);
       if (Buffer.byteLength(row.data) > 1024 * 1024) throw fail(409, 'Достигнут максимальный размер доски');
       db.prepare('UPDATE boards SET data=? WHERE id=?').run(row.data, id);
-      return view(row, user.id);
+      if (input.type === 'public' && !board.publicKey) db.prepare('DELETE FROM guests WHERE board=?').run(id);
+      return view(row, user);
     });
     notify(id);
     return state;
+  });
+  app.post('/api/guest', async (request, reply) => {
+    const { id, key } = payload(request);
+    if (typeof id !== 'string' || typeof key !== 'string' || id.length !== 36 || key.length !== 36) {
+      throw fail(404, 'Гостевая ссылка недействительна');
+    }
+    limit(request, true);
+    const row = db.prepare('SELECT * FROM boards WHERE id=?').get(id);
+    if (!row || JSON.parse(row.data).publicKey !== key) throw fail(404, 'Гостевая ссылка недействительна');
+    const raw = guestTokenOf(request) ?? secret();
+    const token = hash(raw);
+    const now = Date.now();
+    const current = guestSession.get(token, id, now);
+    if (!current && db.prepare('SELECT count(*) AS n FROM guests WHERE board=? AND expires>?').get(id, now).n >= 300) {
+      throw fail(429, 'Достигнут лимит гостей');
+    }
+    db.prepare(`INSERT INTO guests VALUES (?,?,?,?)
+      ON CONFLICT(token, board) DO UPDATE SET id=excluded.id, expires=excluded.expires`)
+      .run(token, current?.id ?? randomUUID(), id, now + 14 * day);
+    reply.header('Set-Cookie', cookie(raw, 14, 'retrospace_guest'));
+    return { id };
   });
   app.delete('/api/boards/:id', async (request) => {
     const user = requiredUser(request);
@@ -243,13 +282,12 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     websocket: true,
     preValidation: async (request) => {
       if (request.headers.origin !== origin) throw fail(403, 'Недопустимый источник');
-      const user = requiredUser(request);
-      boardFor(request.params.id, user.id);
+      request.boardAccess = access(request, request.params.id);
       if (sockets.size >= 150) throw fail(503, 'Слишком много подключений');
     }
   }, (ws, request) => {
-    const token = tokenOf(request);
-    const peer = { ws, token, user: session(token).id, board: request.params.id, alive: true };
+    const { token, user, guest } = request.boardAccess;
+    const peer = { ws, token, user, guest, board: request.params.id, alive: true };
     sockets.add(peer);
     ws.on('close', () => sockets.delete(peer));
     ws.on('pong', () => { peer.alive = true; });
