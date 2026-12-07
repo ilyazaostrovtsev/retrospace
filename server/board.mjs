@@ -213,6 +213,13 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       });
       label = 'Добавлена карточка';
       break;
+    case 'cardMove': {
+      demand(b.enabledStages?.length === 0 || ['collect', 'discuss'].includes(b.stage), 'Перенос карточек закрыт', 409);
+      const card = editableCard();
+      card.column = column();
+      label = 'Перенесена карточка';
+      break;
+    }
     case 'cardEdit': {
       demand(b.enabledStages?.length === 0 || ['collect', 'discuss'].includes(b.stage), 'Редактирование карточек закрыто', 409);
       const card = editableCard();
