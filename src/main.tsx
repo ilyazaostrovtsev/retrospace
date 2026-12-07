@@ -40,8 +40,8 @@ const submit = (ev:FormEvent<HTMLFormElement>) => {
 const route = () => new URLSearchParams(location.hash.slice(1));
 const errorText = (err:unknown) => err instanceof Error ? err.message : 'Произошла ошибка';
 
-function Form({children, label, onSave, reset = false}:{
-  children?:ReactNode; label:string; onSave:(data:Record<string, FormDataEntryValue>)=>Promise<unknown>; reset?:boolean;
+function Form({children, label, onSave, reset = false, compact = false}:{
+  children?:ReactNode; label:string; onSave:(data:Record<string, FormDataEntryValue>)=>Promise<unknown>; reset?:boolean; compact?:boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -57,7 +57,7 @@ function Form({children, label, onSave, reset = false}:{
       setError(errorText(err));
     } finally { setBusy(false); }
   }
-  return <form onSubmit={save}><fieldset disabled={busy}>{children}<button className="primary">{label}</button></fieldset>
+  return <form className={compact?"compact-edit-form":undefined} onSubmit={save}><fieldset disabled={busy}>{children}<button className="primary" title={label} aria-label={label}>{compact?"✓":label}</button></fieldset>
     {error && <p className="error" role="alert">{error}</p>}</form>;
 }
 
@@ -156,7 +156,8 @@ function Dashboard() {
       setTemplates(options);
     }).catch(err=>setError(errorText(err)));
   },[]);
-  const [mode,setMode]=useState<'board'|'templates'|null>(null);
+  const [mode,setMode]=useState<'board'|'templates'|'copy'|null>(null);
+  const [copySource,setCopySource]=useState<Summary|null>(null);
   const [draft,setDraft]=useState<string[]>(['','']);
   const [templateId,setTemplateId]=useState<string|null>(null);
   const modal=useRef<HTMLDialogElement>(null);
@@ -166,12 +167,13 @@ function Dashboard() {
     <div className="home-heading"><div><p className="eyebrow">Рабочее пространство</p><h1>Ретроспективы</h1><p className="muted">{boards?.length??0} досок</p></div><div className="home-tools"><button onClick={()=>{editTemplate();setMode('templates');}}>Шаблоны</button><button className="primary" onClick={()=>setMode('board')}>+ Новая доска</button></div></div>
     {error && <p className="error" role="alert">{error}</p>}
     <section className="home-board-grid" aria-label="Ваши доски">
-      {boards?.map(b=><article className="home-board" key={b.id}><div className="home-board-top"><span className="board-mark">✦</span>{b.own&&<details className="home-menu"><summary aria-label="Действия доски">···</summary><div><button onClick={()=>setEditing(editing===b.id?null:b.id)}>Переименовать</button><button className="danger" onClick={()=>{if(confirm('Удалить доску «'+b.title+'»?'))void api('/boards/'+b.id,undefined,'DELETE').then(()=>setBoards(old=>old?.filter(x=>x.id!==b.id))).catch(err=>setError(errorText(err)));}}>Удалить</button></div></details>}</div><a className="home-board-link" href={'#board='+b.id}><h2>{b.title}</h2><p className="muted">{stages[b.stage]} · {b.own?'Ведущий':'Участник'} <span>↗</span></p></a>
+      {boards?.map(b=><article className="home-board" key={b.id}><div className="home-board-top"><span className="board-mark">✦</span>{b.own&&<details className="home-menu"><summary aria-label="Действия доски">···</summary><div><button onClick={()=>setEditing(editing===b.id?null:b.id)}>Переименовать</button><button onClick={()=>{setCopySource(b);setMode("copy");}}>Копировать</button><button className="danger" onClick={()=>{if(confirm('Удалить доску «'+b.title+'»?'))void api('/boards/'+b.id,undefined,'DELETE').then(()=>setBoards(old=>old?.filter(x=>x.id!==b.id))).catch(err=>setError(errorText(err)));}}>Удалить</button></div></details>}</div><a className="home-board-link" href={'#board='+b.id}><h2>{b.title}</h2><p className="muted">{stages[b.stage]} · {b.own?'Ведущий':'Участник'} <span>↗</span></p></a>
       {editing===b.id&&b.own&&<Form label="Сохранить" onSave={async data=>{const updated=await api<Board>('/boards/'+b.id+'/change',{type:'settings',title:data.title});setBoards(old=>old?.map(x=>x.id===b.id?{...x,title:updated.title}:x));setEditing(null);}}><input aria-label="Название" name="title" defaultValue={b.title} required maxLength={100}/></Form>}</article>)}
       {boards&&<button className="home-new" onClick={()=>setMode('board')}>＋<span>Новая ретроспектива</span></button>}
       {!boards&&!error&&<p>Загрузка…</p>}
     </section>
-    <dialog ref={modal} className="home-dialog" onClose={()=>setMode(null)} onClick={e=>{if(e.target===e.currentTarget)setMode(null);}}><div className="home-dialog-body"><header><h2>{mode==='board'?'Новая ретроспектива':'Мои шаблоны'}</h2><button aria-label="Закрыть" onClick={()=>setMode(null)}>×</button></header>
+    <dialog ref={modal} className="home-dialog" onClose={()=>setMode(null)} onClick={e=>{if(e.target===e.currentTarget)setMode(null);}}><div className="home-dialog-body"><header><h2>{mode==='copy'?'Копирование доски':mode==='board'?'Новая ретроспектива':'Мои шаблоны'}</h2><button aria-label="Закрыть" onClick={()=>setMode(null)}>×</button></header>
+      {mode==='copy'&&copySource&&<Form label="Создать копию" onSave={async data=>{const {id}=await api<{id:string}>('/boards/'+copySource.id+'/copy',{title:data.title,content:data.content==='full'});setMode(null);location.hash='board='+id;}}><label>Название<input name="title" defaultValue={copySource.title} required maxLength={100}/></label><label>Что копировать<select name="content"><option value="structure">Только колонки и настройки</option><option value="full">Колонки, карточки, комментарии и договорённости</option></select></label><p className="muted">Голоса, реакции и приглашения не переносятся.</p></Form>}
       {mode==='board'&&<Form label="Создать доску" onSave={async data=>{const selected=custom.find(t=>t.id===data.template);const {id}=await api<{id:string}>('/boards',selected?{...data,template:'custom',columns:selected.columns}:data);setMode(null);location.hash='board='+id;}}><label>Название<input name="title" required maxLength={100} placeholder="Ретро спринта"/></label><label>Шаблон<select name="template" required>{Object.entries(templates).map(([id,t])=><option key={id} value={id}>{t.label}</option>)}{custom.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button type="button" onClick={()=>{editTemplate();setMode('templates');}}>Управление шаблонами</button></Form>}
       {mode==='templates'&&<><div className="template-list">{custom.map(t=><div key={t.id}><button onClick={()=>editTemplate(t)}>{t.label} · {t.columns.length} кол.</button><button className="danger" aria-label={'Удалить '+t.label} onClick={()=>{if(confirm('Удалить шаблон?')){saveTemplates(custom.filter(x=>x.id!==t.id));if(templateId===t.id)editTemplate();}}}>×</button></div>)}</div><button onClick={()=>editTemplate()}>+ Новый шаблон</button><Form key={templateId??'new'} label="Сохранить шаблон" onSave={async data=>{const columns=draft.map(c=>c.trim());const label=String(data.label).trim();if(!label||columns.some(c=>!c||c.length>60))throw Error('Заполните название и все колонки');const item={id:templateId??crypto.randomUUID(),label,columns};saveTemplates([...custom.filter(t=>t.id!==item.id),item]);editTemplate();setMode('board');}}><label>Название шаблона<input name="label" defaultValue={custom.find(t=>t.id===templateId)?.label??''} required maxLength={80}/></label><div className="template-columns">{draft.map((c,i)=><div className="template-column" key={i}><span>{i+1}</span><input aria-label={'Колонка '+(i+1)} value={c} placeholder="Название колонки" required maxLength={60} onChange={e=>setDraft(old=>old.map((v,j)=>j===i?e.target.value:v))}/><button type="button" disabled={i===0} aria-label="Выше" onClick={()=>setDraft(old=>{const next=[...old];[next[i-1],next[i]]=[next[i],next[i-1]];return next;})}>↑</button><button type="button" disabled={draft.length===1} aria-label="Удалить колонку" onClick={()=>setDraft(old=>old.filter((_,j)=>j!==i))}>×</button></div>)}</div><button type="button" disabled={draft.length>=12} onClick={()=>setDraft(old=>[...old,''])}>+ Добавить колонку</button><div className="template-preview">{draft.map((c,i)=><div key={i}>{c||'Колонка'}</div>)}</div></Form><p className="muted">Шаблоны хранятся в этом браузере.</p></>}
     </div></dialog>
@@ -454,10 +456,10 @@ function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;a
   useEffect(()=>{if(board.hidden || board.stage==='done') reactionDialog.current?.close();},[board.hidden,board.stage]);
   const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
   return <article className="card" data-card-id={card.id}>
-    <div className="card-heading"><p className="card-body">{card.text}</p>
+    {!editing && <div className="card-heading"><p className="card-body">{card.text}</p>
       {canEdit && <button className="pencil" type="button" aria-label="Редактировать карточку" title="Редактировать карточку"
         aria-expanded={editing} onClick={()=>setEditing(!editing)}>✎</button>}
-    </div>
+    </div>}
     <p className="muted byline">{card.author||'Анонимно'}{card.mine?' · Ваша карточка':''}</p>
     {!board.hidden && <div className="reactions">
       {card.reactions.filter((r,i)=>i<3 || r.count>0).map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}
@@ -467,7 +469,8 @@ function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;a
         if(!dialog || dialog.open)return;
         const anchor=e.currentTarget.getBoundingClientRect();
         dialog.showModal();
-        if(window.matchMedia('(min-width: 900px) and (pointer: fine)').matches){
+        if(window.innerWidth>=768){
+          dialog.classList.add('emoji-anchored');
           const rect=dialog.getBoundingClientRect();
           dialog.style.setProperty('--emoji-x',Math.max(8,Math.min(anchor.left,window.innerWidth-rect.width-8))+'px');
           dialog.style.setProperty('--emoji-y',Math.max(8,Math.min(anchor.bottom+6+rect.height<=window.innerHeight-8?anchor.bottom+6:anchor.top-rect.height-6,window.innerHeight-rect.height-8))+'px');
@@ -485,14 +488,14 @@ function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;a
       </Form>}
     </div>}
     {canEdit && editing && <div className="card-edit">
-      <Form label="Сохранить" onSave={async data=>{
+      <Form label="Сохранить" compact onSave={async data=>{
         await update('cardEdit',{text:data.text,column:Number(data.column)});
         setEditing(false);
       }}>
         <textarea name="text" aria-label="Текст карточки" defaultValue={card.text} required maxLength={2000}/>
         <select name="column" aria-label="Колонка" defaultValue={card.column}>{board.columns.map((title,i)=><option key={i} value={i}>{title}</option>)}</select>
+        <div className="edit-tools"><button type="button" title="Отмена" aria-label="Отмена" onClick={()=>setEditing(false)}>×</button><button type="button" className="danger" title="Удалить карточку" aria-label="Удалить карточку" onClick={()=>{if(confirm("Удалить карточку?"))act(()=>update("cardRemove"));}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7"/></svg></button></div>
       </Form>
-      <button className="danger" onClick={()=>{ if(confirm('Удалить карточку?')) act(()=>update('cardRemove')); }}>Удалить</button>
     </div>}
   </article>;
 }
