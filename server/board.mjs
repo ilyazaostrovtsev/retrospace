@@ -105,6 +105,23 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       label = 'Изменена колонка';
       break;
     }
+    case 'columnMove': {
+      facilitator();
+      demand(input.columnVersion === (b.columnVersion ?? 0), 'Колонки изменились. Повторите действие.', 409);
+      const from = column();
+      const to = input.destination;
+      demand(Number.isInteger(to) && to >= 0 && to < b.columns.length, 'Выберите позицию');
+      if (from === to) break;
+      const order = b.columns.map((_, i) => i);
+      order.splice(to, 0, order.splice(from, 1)[0]);
+      const colors = b.accents ?? b.columns.map((_, i) => accents[i % accents.length]);
+      b.columns = order.map(i => b.columns[i]);
+      b.accents = order.map(i => colors[i]);
+      for (const card of b.cards) card.column = order.indexOf(card.column);
+      b.columnVersion = (b.columnVersion ?? 0) + 1;
+      label = 'Изменён порядок колонок';
+      break;
+    }
     case 'columnRemove': {
       facilitator();
       const index = column();
