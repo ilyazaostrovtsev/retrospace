@@ -40,8 +40,8 @@ const submit = (ev:FormEvent<HTMLFormElement>) => {
 const route = () => new URLSearchParams(location.hash.slice(1));
 const errorText = (err:unknown) => err instanceof Error ? err.message : 'Произошла ошибка';
 
-function Form({children, label, onSave, reset = false, compact = false}:{
-  children?:ReactNode; label:string; onSave:(data:Record<string, FormDataEntryValue>)=>Promise<unknown>; reset?:boolean; compact?:boolean;
+function Form({children, label, onSave, reset = false, compact = false, icon = '✓'}:{
+  children?:ReactNode; label:string; onSave:(data:Record<string, FormDataEntryValue>)=>Promise<unknown>; reset?:boolean; compact?:boolean; icon?:string;
 }) {
   const [busy, setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -57,7 +57,7 @@ function Form({children, label, onSave, reset = false, compact = false}:{
       setError(errorText(err));
     } finally { setBusy(false); }
   }
-  return <form className={compact?"compact-edit-form":undefined} onSubmit={save}><fieldset disabled={busy}>{children}<button className="primary" title={label} aria-label={label}>{compact?"✓":label}</button></fieldset>
+  return <form className={compact?"compact-edit-form":undefined} onSubmit={save}><fieldset disabled={busy}>{children}<button className="primary" title={label} aria-label={label}>{compact?icon:label}</button></fieldset>
     {error && <p className="error" role="alert">{error}</p>}</form>;
 }
 
@@ -246,6 +246,9 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const [settings,setSettings] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(()=>{ const dialog=drawer.current; if(settings && dialog && !dialog.open) dialog.showModal(); else if(!settings && dialog?.open) dialog.close(); },[settings,board?.own]);
+  const [drag,setDrag]=useState<{kind:'column'|'card';column:number;id?:string;version:number}|null>(null);
+  const [dropTarget,setDropTarget]=useState<number|null>(null);
+  const [compose,setCompose]=useState<number|null>(null);
   const [sort,setSort] = useState('votes');
   const [rename,setRename] = useState(false);
   const positions = useRef(new Map<string,number>());
@@ -405,14 +408,17 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
       <div className="columns" ref={columnsRef}>
         {board.columns.map((title,column)=>{
           const cards=board.cards.filter(c=>c.column===column).sort((a,b)=>sort==='new'?board.cards.indexOf(b)-board.cards.indexOf(a):sort==='old'?board.cards.indexOf(a)-board.cards.indexOf(b):sort==='reactions'?b.reactions.reduce((n,r)=>n+r.count,0)-a.reactions.reduce((n,r)=>n+r.count,0):sort==='comments'?b.comments.length-a.comments.length:(b.votes??0)-(a.votes??0));
-          return <section className="column" data-accent={board.accents[column]} key={column+'-'+title}>
+          return <section className="column" data-accent={board.accents[column]} key={column+'-'+title} data-drop={drag&&dropTarget===column&&drag.column!==column?'true':undefined}
+            onDragOver={e=>{if(drag&&drag.column!==column){e.preventDefault();e.dataTransfer.dropEffect='move';setDropTarget(column);}}}
+            onDrop={e=>{if(!drag)return;e.preventDefault();const d=drag;setDrag(null);setDropTarget(null);if(d.column===column)return;act(()=>change(d.kind==='column'?{type:'columnMove',column:d.column,destination:column,columnVersion:d.version}:{type:'cardMove',id:d.id,column,columnVersion:d.version}));}}>
+            {board.own&&board.stage!=='done'&&<span className="column-grip" draggable title="Перетащить колонку" aria-label="Перетащить колонку" onDragStart={e=>{e.dataTransfer.setData('text/plain','retrospace-column');e.dataTransfer.effectAllowed='move';setDrag({kind:'column',column,version:board.columnVersion});}} onDragEnd={()=>{setDrag(null);setDropTarget(null);}}>⠿</span>}
             {board.own && board.stage!=='done' ? <details className="inline-column"><summary><span>{title}</span><span>{cards.length} · ✎</span></summary><section className="column-settings">
-          <div className="column-order"><strong>{column+1}. {title}</strong><button disabled={column===0} aria-label={'Переместить влево: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column-1}))}>←</button><button disabled={column===board.columns.length-1} aria-label={'Переместить вправо: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column+1}))}>→</button></div>
-          <Form label="Сохранить колонку" onSave={data=>change({...data,type:'columnEdit',column})}>
+          <div className="column-order"><span className="muted">Позиция {column+1}</span><button disabled={column===0} title="Переместить влево" aria-label={'Переместить влево: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column-1}))}>←</button><button disabled={column===board.columns.length-1} title="Переместить вправо" aria-label={'Переместить вправо: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column+1}))}>→</button></div>
+          <Form compact label="Сохранить колонку" onSave={data=>change({...data,type:'columnEdit',column})}>
             <label>Название<input name="name" defaultValue={title} required maxLength={60}/></label>
             <AccentSelect value={board.accents[column]}/>
           </Form>
-          {board.columns.length>1 && <Form label="Удалить колонку" onSave={async data=>{
+          {board.columns.length>1 && <Form compact icon="⌫" label="Удалить колонку" onSave={async data=>{
             if (confirm('Удалить колонку? Её карточки будут перенесены в выбранную колонку.')) {
               await change({type:'columnRemove',column,destination:Number(data.destination)});
             }
@@ -422,10 +428,10 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
             </select></label>
           </Form>}
         </section></details> : <h2>{title}<span>{cards.length}</span></h2>}
-            {(board.enabledStages.length===0 || board.stage==='collect') && <details className="card-compose"><summary aria-label={'Добавить карточку: '+title}>+</summary><Form label="Добавить" reset onSave={data=>change({type:'cardAdd',column,text:data.text})}>
+            {(board.enabledStages.length===0 || board.stage==='collect') && <div className="card-compose"><button className="compose-toggle" type="button" aria-label={'Добавить карточку: '+title} aria-expanded={compose===column} onClick={()=>setCompose(compose===column?null:column)}>{compose===column?'×':'+'}</button>{compose===column&&<Form compact label="Добавить карточку" onSave={async data=>{await change({type:'cardAdd',column,text:data.text});setCompose(null);}}> 
               <textarea name="text" aria-label={'Карточка: '+title} placeholder="Запишите мысль…" required maxLength={2000}/>
-            </Form></details>}
-            {cards.map(card=><CardView key={card.id} {...{card,board,change,act}}/>)}
+            </Form>}</div>}
+            {cards.map(card=><div key={card.id} className="card-drag-wrap" onDragEnd={()=>{setDrag(null);setDropTarget(null);}}><CardView {...{card,board,change,act}} onDragCard={e=>{e.dataTransfer.setData('text/plain','retrospace-card');e.dataTransfer.effectAllowed='move';setDrag({kind:'card',id:card.id,column,version:board.columnVersion});}}/></div>)}
             {!cards.length && board.stage!=='collect' && <p className="muted">Карточек пока нет.</p>}
           </section>;
         })}
@@ -459,7 +465,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   </>;
 }
 
-function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;act:(work:()=>Promise<unknown>)=>void}) {
+function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;change:Change;act:(work:()=>Promise<unknown>)=>void;onDragCard:(e:import("react").DragEvent<HTMLElement>)=>void}) {
   const update = (type:string, extra:object={})=>change({type,id:card.id,...extra});
   const [editing,setEditing] = useState(false);
   const [commentsOpen,setCommentsOpen] = useState(false);
@@ -467,7 +473,7 @@ function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;a
   useEffect(()=>{if(board.hidden || board.stage==='done') reactionDialog.current?.close();},[board.hidden,board.stage]);
   const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
   return <article className="card" data-card-id={card.id}>
-    {!editing && <div className="card-heading"><p className="card-body">{card.text}</p>
+    {!editing && <div className="card-heading">{canEdit&&board.stage!=='done'&&<span className="card-grip" draggable onDragStart={onDragCard} title="Перетащить карточку" aria-label="Перетащить карточку">⠿</span>}<p className="card-body">{card.text}</p>
       {canEdit && <button className="pencil" type="button" aria-label="Редактировать карточку" title="Редактировать карточку"
         aria-expanded={editing} onClick={()=>setEditing(!editing)}>✎</button>}
     </div>}
