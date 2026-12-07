@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { backup, DatabaseSync } from 'node:sqlite';
-import WebSocket from 'ws';
 import { makeApp } from '../server/app.mjs';
 
 const origin = 'http://retrospace.test';
@@ -59,11 +58,12 @@ test('регистрация, одноразовое приглашение, в�
 test('WebSocket, параллельные карточки, приватность, голоса, таймер и история', async t => {
   const f = await fixture(t);
   const member = f.cookie(await f.register('member', { invite: await f.issue() }));
-  const service = await f.app.listen({ host:'127.0.0.1', port:0 });
-  const live = service.replace('http:', 'ws:') + '/api/live/' + f.id;
-  const ws = new WebSocket(live, { origin, headers:{ cookie: member } });
+  let initial;
+  const ws = await f.app.injectWS('/api/live/' + f.id, { headers:{ origin, cookie: member } }, {
+    onInit:socket => { initial=once(socket,'message'); }
+  });
   t.after(() => ws.terminate());
-  assert.equal((await once(ws, 'message'))[0].toString(), 'refresh');
+  assert.equal((await initial)[0].toString(), 'refresh');
   const refresh = once(ws, 'message');
   await f.change({ type:'privacy', hidden:true, anonymous:true });
   assert.equal((await refresh)[0].toString(), 'refresh');
@@ -105,6 +105,53 @@ test('WebSocket, параллельные карточки, приватност
   await f.change({ type:'cardAdd', column:0, text:'Поздно' }, member, 409);
   ws.close();
   await once(ws,'close');
+});
+
+test('гостевой доступ ограничен доской, автор анонимен, закрытие ссылки отзывает сессии', async t => {
+  const f = await fixture(t);
+  const opened = (await f.change({ type:'public', enabled:true })).json();
+  const link = { id:f.id, key:opened.publicKey };
+  await f.expect(404,'POST','/guest',{ ...link, key:'0'.repeat(36) });
+  const guest = f.cookie(await f.expect(200,'POST','/guest',link));
+  const anonymous = (await f.change({ type:'cardAdd', column:0, text:'От гостя' },guest)).json();
+  assert.equal(anonymous.own,false);
+  assert.equal(anonymous.publicKey,null);
+  assert.equal(anonymous.cards[0].author,null);
+  assert.equal(anonymous.cards[0].mine,true);
+  const other = (await f.expect(201,'POST','/boards',{title:'Другая',template:'classic'},f.owner)).json();
+  await f.expect(401,'GET','/boards/'+other.id,undefined,guest);
+  await f.change({type:'public',enabled:false},guest,403);
+  await f.change({type:'columnAdd',name:'Новая',accent:'rose'},guest,403);
+  await f.expect(401,'GET','/boards',undefined,guest);
+  const reopened = f.cookie(await f.expect(200,'POST','/guest',link,guest));
+  assert.equal(reopened,guest);
+  assert.equal((await f.expect(200,'GET',f.path,undefined,guest)).json().cards[0].mine,true);
+  const ws = await f.app.injectWS('/api/live/'+f.id,{ headers:{ origin,cookie:guest } });
+  const closed = once(ws,'close');
+  await f.change({type:'public',enabled:false});
+  assert.equal((await closed)[0],1008);
+  await f.expect(401,'GET',f.path,undefined,guest);
+  await f.change({type:'public',enabled:true});
+  await f.expect(404,'POST','/guest',link,guest);
+});
+
+test('колонки можно настраивать на старой доске и удалять с переносом карточек', async t => {
+  const f = await fixture(t);
+  const previous = (await f.expect(200,'GET',f.path,undefined,f.owner)).json();
+  assert.equal(previous.accents.length,previous.columns.length);
+  const added = (await f.change({type:'columnAdd',name:'Идеи',accent:'rose'})).json();
+  const last = added.columns.length-1;
+  assert.equal(added.columns[last],'Идеи');
+  assert.equal(added.accents[last],'rose');
+  await f.change({type:'columnEdit',column:last,name:'Эксперименты',accent:'amber'});
+  await f.change({type:'cardAdd',column:1,text:'Перенести'});
+  await f.change({type:'cardAdd',column:last,text:'Оставить'});
+  await f.change({type:'columnRemove',column:1,destination:1},f.owner,400);
+  const moved = (await f.change({type:'columnRemove',column:1,destination:last})).json();
+  assert.equal(moved.columns[last-1],'Эксперименты');
+  assert.equal(moved.accents[last-1],'amber');
+  assert.deepEqual(moved.cards.map(c=>c.column),[last-1,last-1]);
+  await f.change({type:'cardAdd',column:1,columnVersion:previous.columnVersion,text:'Устаревший выбор'},f.owner,409);
 });
 
 test('онлайн-копия SQLite содержит данные из WAL и проходит проверку целостности', async t => {
