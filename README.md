@@ -27,7 +27,15 @@ node --env-file=.env server/index.mjs
 
 Установите Node.js 24 LTS с npm в системный каталог `/usr` или `/opt`. Понадобятся `curl`, `openssl`, `flock`, работающий Nginx и действующая установка acme.sh в `/root/.acme.sh`. У домена должна быть корректная DNS-запись. Если опубликована AAAA-запись, IPv6 должен вести на этот сервер и принимать HTTP-запросы к домену.
 
-На VPS откройте распакованный каталог релиза или локальную копию репозитория и выполните от root:
+Для установки или обновления непосредственно из GitHub выполните от root:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ilyazaostrovtsev/retrospace/retrospace-v1/deploy/bootstrap.sh -o /tmp/retrospace-bootstrap.sh && bash /tmp/retrospace-bootstrap.sh
+```
+
+Сценарий автоматически определяет наличие установленной версии, использует существующий Node.js при наличии, скачивает исходники ветки retrospace-v1 и запускает штатный установщик. При обновлении HTTPS-конфигурация не изменяется. Перед запуском можно проверить скачанный сценарий; команда выполняет код публичной ветки с правами root. Node.js 24 и npm должны быть установлены заранее. Для новой установки нужны Nginx, acme.sh и DNS домена retrospace.nya.pub.
+
+Для установки из локальной копии репозитория выполните от root:
 
 ```bash
 bash deploy/install.sh && bash deploy/https.sh && curl -fsS https://retrospace.nya.pub/api/health && printf '\n'
