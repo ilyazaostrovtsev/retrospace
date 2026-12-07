@@ -244,6 +244,7 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     const state = transaction(db, () => {
       const { row, user } = access(request, id);
       const board = JSON.parse(row.data);
+      if (input.type === 'facilitator' && !namesByBoard.all(id).some(m=>m.id===input.id && m.id!==row.owner)) throw fail(400, 'Выберите зарегистрированного участника');
       mutate(board, input, user, row.owner);
       row.data = JSON.stringify(board);
       if (Buffer.byteLength(row.data) > 1024 * 1024) throw fail(409, 'Достигнут максимальный размер доски');
