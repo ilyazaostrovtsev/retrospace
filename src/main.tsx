@@ -431,6 +431,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
 function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;act:(work:()=>Promise<unknown>)=>void}) {
   const update = (type:string, extra:object={})=>change({type,id:card.id,...extra});
   const [editing,setEditing] = useState(false);
+  const [commentsOpen,setCommentsOpen] = useState(false);
   const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
   return <article className="card">
     <div className="card-heading"><p className="card-body">{card.text}</p>
@@ -438,20 +439,20 @@ function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;a
         aria-expanded={editing} onClick={()=>setEditing(!editing)}>✎</button>}
     </div>
     <p className="muted byline">{card.author||'Анонимно'}{card.mine?' · Ваша карточка':''}</p>
-    {card.votes!==null && <p className="result">Голосов: {card.votes}</p>}
     {!board.hidden && <div className="reactions">
       {card.reactions.filter((r,i)=>i<3 || r.count>0).map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}
         onClick={()=>act(()=>update('reaction',{emoji:r.emoji}))}>{r.emoji} {r.count}</button>)}
       {board.stage!=='done' && <details className="reaction-picker"><summary aria-label="Другие реакции">···</summary><div>{card.reactions.map(r=><button key={r.emoji} type="button" aria-pressed={r.mine} onClick={()=>act(()=>update('reaction',{emoji:r.emoji}))}>{r.emoji}</button>)}</div></details>}
-      {(board.enabledStages.length===0 || board.stage==='vote') && <button aria-pressed={card.voted} disabled={!card.voted&&board.votesUsed>=board.budget}
-        onClick={()=>act(()=>update('vote'))}>{card.voted?'Снять голос':'Голосовать'}</button>}
+      {(board.enabledStages.length===0 || board.stage==='vote' || card.votes!==null) && <button className="card-icon" type="button" aria-label={card.voted?'Снять голос':'Голосовать'} title={card.voted?'Снять голос':'Голосовать'} aria-pressed={card.voted} disabled={!(board.enabledStages.length===0 || board.stage==='vote') || (!card.voted&&board.votesUsed>=board.budget)}
+        onClick={()=>act(()=>update('vote'))}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 12 3 3 7-8M5 4h14v16H5z"/></svg>{card.votes ?? (card.voted?1:0)}</button>}
+      <button className="card-icon" type="button" aria-label={'Комментарии: '+card.comments.length} title="Комментарии" aria-expanded={commentsOpen} onClick={()=>setCommentsOpen(v=>!v)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg>{card.comments.length}</button>
     </div>}
-    {!board.hidden && <details><summary>Комментарии ({card.comments.length})</summary>
+    {!board.hidden && commentsOpen && <div className="card-comments">
       {card.comments.map(c=><div className="comment" key={c.id}><strong>{c.author||'Анонимно'}</strong><p>{c.text}</p></div>)}
       {board.stage!=='done' && <Form label="Отправить" reset onSave={data=>update('comment',data)}>
         <textarea name="text" aria-label="Комментарий" required maxLength={1000}/>
       </Form>}
-    </details>}
+    </div>}
     {canEdit && editing && <div className="card-edit">
       <Form label="Сохранить" onSave={async data=>{
         await update('cardEdit',{text:data.text,column:Number(data.column)});
