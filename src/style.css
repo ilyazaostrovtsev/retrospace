@@ -365,3 +365,13 @@ body { min-height:100dvh; background:radial-gradient(ellipse at 12% 0%,var(--was
 
 .workspace .column-order button svg { display:block; width:16px; height:16px; flex:none; }
 .workspace .column-order button { box-sizing:border-box; width:28px; height:28px; padding:0; display:grid; place-items:center; }
+
+.brand-logo,.board-mark { display:block; object-fit:contain; flex:none; background:none; }
+.brand-logo { width:32px; height:32px; }
+.ui-icon { display:inline-block; flex:none; vertical-align:middle; }
+.back-link,.title-edit { display:inline-flex; align-items:center; gap:6px; }
+.title-edit { text-align:left; }
+.inline-column summary > span:last-child { display:inline-flex; align-items:center; gap:3px; }
+.pencil { display:inline-grid; place-items:center; }
+.preview-brand { display:inline-flex; align-items:center; gap:3px; }
+.preview-brand img { width:12px; height:12px; }
