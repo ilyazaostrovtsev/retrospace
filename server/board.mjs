@@ -28,12 +28,13 @@ export function createBoard(input) {
 
 export function snapshot(row, user, names, now = Date.now()) {
   const b = JSON.parse(row.data);
-  const own = row.owner === user;
+  const isOwner = row.owner === user;
+  const own = isOwner || (b.facilitators ?? []).includes(user);
   const votesUsed = b.cards.filter(card => card.voters.includes(user)).length;
   return {
     boardTheme: b.boardTheme ?? null, timerTone: b.timerTone ?? 'chime', timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
-    deadline: b.deadline, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
-    id: row.id, own, now, votesUsed, columnVersion: b.columnVersion ?? 0,
+    deadline: b.deadline, pausedMs: b.pausedMs ?? null, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
+    id: row.id, own, isOwner, members: isOwner ? [...names].filter(([id])=>id!==row.owner).map(([id,name])=>({id,name,facilitator:(b.facilitators??[]).includes(id)})) : [], now, votesUsed, columnVersion: b.columnVersion ?? 0,
     accents: b.columns.map((_, index) => b.accents?.[index] ?? accents[index % accents.length]),
     publicKey: own ? b.publicKey ?? null : null,
     cards: b.cards.filter(card => !b.hidden || card.by === user).map(card => ({
@@ -47,7 +48,7 @@ export function snapshot(row, user, names, now = Date.now()) {
 }
 
 export function mutate(b, input, user, owner, now = Date.now()) {
-  const facilitator = () => demand(owner === user, 'Действие доступно ведущему', 403);
+  const facilitator = () => demand((owner === user || (b.facilitators??[]).includes(user)), 'Действие доступно ведущему', 403);
   const column = () => {
     demand(input.columnVersion === undefined || input.columnVersion === (b.columnVersion ?? 0),
       'Колонки изменились. Проверьте выбор и повторите действие.', 409);
@@ -66,7 +67,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
   };
   const editableCard = () => {
     const card = visibleCard();
-    demand(card.by === user || owner === user, 'Редактировать может автор или ведущий', 403);
+    demand(card.by === user || owner === user || (b.facilitators??[]).includes(user), 'Редактировать может автор или ведущий', 403);
     return card;
   };
   const action = () => {
@@ -75,7 +76,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     return record;
   };
   let label;
-  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'boardTheme'].includes(input.type), 'Ретроспектива завершена', 409);
+  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'boardTheme', 'facilitator'].includes(input.type), 'Ретроспектива завершена', 409);
   switch (input.type) {
     case 'stageConfig': {
       facilitator();
@@ -84,7 +85,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       if (!b.enabledStages.includes(b.stage)) {
         b.stage = b.enabledStages[0] ?? 'collect';
         if (b.stage !== 'collect') b.hidden = false;
-        if (b.stage === 'done') b.deadline = null;
+        if (b.stage === 'done') b.deadline = null; b.pausedMs = null;
       }
       label = 'Изменены этапы встречи';
       break;
@@ -159,7 +160,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       const next = stages.indexOf(input.stage);
       demand(next !== -1 && (b.enabledStages ?? stages).includes(input.stage), 'Неизвестный этап');
       if (next >= 1) b.hidden = false;
-      if (next === 4) b.deadline = null;
+      if (next === 4) b.deadline = null; b.pausedMs = null;
       b.stage = input.stage;
       label = 'Изменён этап';
       break;
@@ -194,8 +195,30 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     case 'timer':
       facilitator();
       demand(Number.isInteger(input.seconds) && input.seconds >= 0 && input.seconds <= 7200);
+      b.pausedMs = null;
       b.deadline = input.seconds ? now + input.seconds * 1000 : null;
       label = input.seconds ? 'Таймер запущен' : 'Таймер остановлен';
+      break;
+    case 'timerPause':
+      facilitator();
+      demand(b.deadline && b.deadline > now, 'Таймер не запущен', 409);
+      b.pausedMs = b.deadline - now;
+      b.deadline = null;
+      label = 'Таймер на паузе';
+      break;
+    case 'timerResume':
+      facilitator();
+      demand(b.pausedMs > 0, 'Таймер не на паузе', 409);
+      b.deadline = now + b.pausedMs;
+      b.pausedMs = null;
+      label = 'Таймер продолжен';
+      break;
+    case 'facilitator':
+      demand(owner === user, 'Только владелец назначает ведущих', 403);
+      demand(typeof input.id === 'string' && typeof input.enabled === 'boolean');
+      b.facilitators = (b.facilitators ?? []).filter(id=>id!==input.id);
+      if(input.enabled) b.facilitators.push(input.id);
+      label = 'Изменены права ведущего';
       break;
     case 'budget':
       facilitator();
