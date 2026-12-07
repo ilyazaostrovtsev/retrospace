@@ -85,7 +85,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       if (!b.enabledStages.includes(b.stage)) {
         b.stage = b.enabledStages[0] ?? 'collect';
         if (b.stage !== 'collect') b.hidden = false;
-        if (b.stage === 'done') b.deadline = null; b.pausedMs = null;
+        if (b.stage === 'done') { b.deadline = null; b.pausedMs = null; }
       }
       label = 'Изменены этапы встречи';
       break;
@@ -160,7 +160,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       const next = stages.indexOf(input.stage);
       demand(next !== -1 && (b.enabledStages ?? stages).includes(input.stage), 'Неизвестный этап');
       if (next >= 1) b.hidden = false;
-      if (next === 4) b.deadline = null; b.pausedMs = null;
+      if (next === 4) { b.deadline = null; b.pausedMs = null; }
       b.stage = input.stage;
       label = 'Изменён этап';
       break;
