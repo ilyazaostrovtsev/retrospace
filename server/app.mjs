@@ -218,7 +218,7 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     if (typeof input.content !== 'boolean') throw fail(400, 'Выберите тип копирования');
     const source = JSON.parse(row.data);
     const board = createBoard({title:input.title,template:'custom',columns:source.columns});
-    for (const key of ['accents','enabledStages','timerTone','timerSound','budget','anonymous']) {
+    for (const key of ['accents','enabledStages','boardTheme','timerTone','timerSound','budget','anonymous']) {
       if (source[key] !== undefined) board[key] = source[key];
     }
     board.stage = board.enabledStages?.[0] ?? 'collect';
