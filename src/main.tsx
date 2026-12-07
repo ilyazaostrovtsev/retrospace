@@ -428,8 +428,9 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
             </select></label>
           </Form>}
         </section></details> : <h2>{title}<span>{cards.length}</span></h2>}
-            {(board.enabledStages.length===0 || board.stage==='collect') && <div className="card-compose"><button className="compose-toggle" type="button" aria-label={'Добавить карточку: '+title} aria-expanded={compose===column} onClick={()=>setCompose(compose===column?null:column)}>{compose===column?'×':'+'}</button>{compose===column&&<Form compact label="Добавить карточку" onSave={async data=>{await change({type:'cardAdd',column,text:data.text});setCompose(null);}}> 
+            {(board.enabledStages.length===0 || board.stage==='collect') && <div className="card-compose">{compose!==column&&<button className="compose-toggle" type="button" aria-label={'Добавить карточку: '+title} aria-expanded={false} onClick={()=>setCompose(column)}>+</button>}{compose===column&&<Form compact label="Добавить карточку" onSave={async data=>{await change({type:'cardAdd',column,text:data.text});setCompose(null);}}> 
               <textarea name="text" aria-label={'Карточка: '+title} placeholder="Запишите мысль…" required maxLength={2000}/>
+              <button type="button" className="compose-cancel" title="Отмена" aria-label="Отмена" onClick={()=>setCompose(null)}>×</button>
             </Form>}</div>}
             {cards.map(card=><div key={card.id} className="card-drag-wrap" onDragEnd={()=>{setDrag(null);setDropTarget(null);}}><CardView {...{card,board,change,act}} onDragCard={e=>{e.dataTransfer.setData('text/plain','retrospace-card');e.dataTransfer.effectAllowed='move';setDrag({kind:'card',id:card.id,column,version:board.columnVersion});}}/></div>)}
             {!cards.length && board.stage!=='collect' && <p className="muted">Карточек пока нет.</p>}
