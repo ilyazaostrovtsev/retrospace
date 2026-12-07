@@ -106,3 +106,44 @@ details form { margin: .55rem 0 }
   .user { display: none }
   .meeting { display: grid }
 }
+
+/* Workspace visual system */
+:root { --bg:#f4f6f8; --surface:#fff; --soft:#e9eef3; --ink:#202a35; --muted:#596675; --line:#d6dde5; --accent:#176b61; --on-accent:#fff; --danger:#b42335 }
+:root[data-theme=dark] { --bg:#171d24; --surface:#202832; --soft:#293540; --ink:#edf2f6; --muted:#b3c0cc; --line:#3b4855; --accent:#83d6c3; --on-accent:#142d29; --danger:#ff9da7 }
+body { font-size:14px }
+.top-inner,main { max-width:none; padding: 1rem clamp(1rem,3vw,2.5rem) }
+.top-inner { padding-block:.7rem }
+.brand { font-size:1.15rem; letter-spacing:-.025em }
+.brand span,.board-mark { border-radius:5px }
+h1 { font-size:clamp(1.5rem,2.5vw,2rem); letter-spacing:-.035em; font-weight:700; line-height:1.2 }
+h2 { font-size:1rem; font-weight:650 }
+.hero { padding:1.5rem 0 1rem }
+.hero p { font-size:.95rem }
+button,input,textarea,select,.panel,.card,.column { border-radius:6px }
+button { font-weight:550; padding:.45rem .7rem }
+.board-entry { display:grid; gap:.65rem }
+.board-link { padding:.35rem 0 }
+.board-link:hover h2 { color:var(--accent) }
+.board-actions { display:flex; gap:.5rem; justify-content:flex-end; border-top:1px solid var(--line); padding-top:.6rem }
+.meeting { padding:.75rem; align-items:center }
+.meeting h2 { font-size:.78rem; color:var(--muted); margin-bottom:.35rem }
+.tabs { border-bottom:1px solid var(--line); padding-bottom:.45rem }
+.columns { display:flex; overflow-x:auto; align-items:flex-start; padding-bottom:1rem; min-height:45vh }
+.column { flex:1 0 270px; max-width:540px; background:var(--soft); border-top-width:3px }
+.column .card { padding:.8rem }
+.column h2 { padding:.3rem .1rem .6rem }
+.settings-drawer { position:fixed; inset:0 0 0 auto; margin:0; width:min(440px,100%); max-width:100%; height:100dvh; max-height:100dvh; padding:0; border:0; border-left:1px solid var(--line); background:var(--surface); color:var(--ink); overflow:auto; box-shadow:-12px 0 40px #0002 }
+.settings-drawer[open] { animation:drawer-in .2s ease-out }
+.settings-drawer::backdrop { background:#10182066 }
+@keyframes drawer-in { from { transform:translateX(100%) } to { transform:translateX(0) } }
+.drawer-body { padding:0 1rem 1rem }
+.drawer-header { position:sticky; top:0; z-index:1; background:var(--surface); display:flex; align-items:center; justify-content:space-between; padding:1rem 0; border-bottom:1px solid var(--line); margin-bottom:1rem }
+.drawer-header h2 { margin:0; font-size:1.2rem }
+.drawer-header button { font-size:1.25rem }
+.settings-drawer .controls-grid { grid-template-columns:1fr; align-items:stretch }
+.settings-drawer .controls { padding:.8rem; margin-top:1rem }
+.settings-drawer form { margin:.5rem 0 }
+.column-order { display:flex; align-items:center; gap:.4rem; margin-bottom:.6rem }
+.column-order strong { flex:1; overflow-wrap:anywhere }
+@media(prefers-reduced-motion:reduce) { .settings-drawer[open] { animation:none } }
+@media(max-width:660px) { .column { flex-basis:min(85vw,320px) } .board-heading { align-items:flex-start } .board-actions { justify-content:flex-start } }
