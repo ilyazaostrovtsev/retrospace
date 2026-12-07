@@ -14,7 +14,7 @@ type Card = {
   reactions:{emoji:string; count:number; mine:boolean}[];
 };
 type Board = Summary & {
-  timerTone:'chime'|'soft'|'bell'; timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null;
+  boardTheme:string|null; timerTone:'chime'|'soft'|'bell'; timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null;
   now:number; budget:number; votesUsed:number; revision:number;
   accents:(keyof typeof accents)[]; publicKey:string|null; columnVersion:number;
   actions:{id:string; text:string; responsible:string; done:boolean}[];
@@ -85,7 +85,7 @@ function App() {
     return () => removeEventListener('hashchange', onHash);
   }, []);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    if(!document.documentElement.dataset.boardTheme) document.documentElement.dataset.theme = theme;
     localStorage.setItem('theme', theme);
   },[theme]);
   useEffect(() => {
@@ -112,7 +112,7 @@ function App() {
       <div className="tools">
         {user && <span className="user">{user.name}</span>}
         <button className="theme-trigger" onClick={()=>themeDialog.current?.showModal()} aria-label="Выбрать тему" title="Оформление" aria-haspopup="dialog"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 1.4-3.4 1.5 1.5 0 0 1 1.1-2.6H18a3 3 0 0 0 3-3 9 9 0 0 0-9-9Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg></button>
-        <dialog ref={themeDialog} className="theme-dialog" aria-label="Оформление" onClick={e=>{if(e.target===e.currentTarget)themeDialog.current?.close();}}><div className="theme-dialog-body"><header><div><h2>Оформление</h2><p className="muted">Выберите настроение рабочего пространства</p></div><button type="button" aria-label="Закрыть" onClick={()=>themeDialog.current?.close()}>×</button></header><div className="theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={theme===id} onClick={()=>setTheme(id)}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span>✦ RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{name}</strong>{theme===id&&<span aria-hidden="true">✓</span>}</div><small>{desc}</small></button>)}</div><p className="muted theme-note">Тема видна только вам и сохраняется в этом браузере.</p></div></dialog>
+        <dialog ref={themeDialog} className="theme-dialog" aria-label="Оформление" onClick={e=>{if(e.target===e.currentTarget)themeDialog.current?.close();}}><div className="theme-dialog-body"><header><div><h2>Оформление</h2><p className="muted">Выберите настроение рабочего пространства</p></div><button type="button" aria-label="Закрыть" onClick={()=>themeDialog.current?.close()}>×</button></header><div className="theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={theme===id} onClick={()=>setTheme(id)}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span>✦ RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{name}</strong>{theme===id&&<span aria-hidden="true">✓</span>}</div><small>{desc}</small></button>)}</div><p className="muted theme-note">Личная тема сохраняется в браузере. На доске с общим оформлением действует тема ведущего.</p></div></dialog>
         {user && <button onClick={()=>void api('/logout',{}).then(signedOut).catch(err=>setError(errorText(err)))}>Выйти</button>}
       </div>
     </div></header>
@@ -235,6 +235,11 @@ function AccentSelect({value='violet'}:{value?:keyof typeof accents}) {
 
 function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const [board,setBoard] = useState<Board>();
+  useLayoutEffect(()=>{
+    const root=document.documentElement;
+    if(board?.boardTheme){root.dataset.boardTheme=board.boardTheme;root.dataset.theme=board.boardTheme;}
+    return ()=>{delete root.dataset.boardTheme;root.dataset.theme=localStorage.getItem('theme')||'light';};
+  },[board?.boardTheme]);
   const [err,setErr] = useState('');
   const [live,setLive] = useState(false);
   const [invite,setInvite] = useState('');
@@ -362,6 +367,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
         }}>Удалить доску</button>
       </div>
     </section>
+    <section className="panel controls"><h2>Оформление доски</h2><p className="muted">Общая тема применяется у всех участников.</p><button type="button" aria-pressed={!board.boardTheme} onClick={()=>act(()=>change({type:'boardTheme',theme:null}))}>Личные темы участников</button><div className="theme-grid board-theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={board.boardTheme===id} onClick={()=>act(()=>change({type:'boardTheme',theme:id}))}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span>✦ RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{name}</strong>{board.boardTheme===id&&<span>✓</span>}</div><small>{desc}</small></button>)}</div></section>
     <section className="panel controls"><h2>Сигнал таймера</h2><label>Мелодия<select value={board.timerTone} disabled={board.stage==='done'} onChange={e=>act(()=>change({type:'timerTone',tone:e.target.value}))}><option value="chime">Три ноты</option><option value="soft">Мягкий сигнал</option><option value="bell">Колокольчик</option></select></label></section>
     <section className="panel controls"><h2>Этапы встречи</h2>
       <Form key={board.enabledStages.join(',')} label="Сохранить этапы" onSave={data=>change({type:'stageConfig',enabledStages:Object.keys(stages).filter(key=>Boolean(data[key]))})}>
