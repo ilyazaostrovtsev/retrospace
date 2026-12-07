@@ -14,7 +14,7 @@ type Card = {
   reactions:{emoji:string; count:number; mine:boolean}[];
 };
 type Board = Summary & {
-  columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null;
+  enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null;
   now:number; budget:number; votesUsed:number; revision:number;
   accents:(keyof typeof accents)[]; publicKey:string|null; columnVersion:number;
   actions:{id:string; text:string; responsible:string; done:boolean}[];
@@ -335,36 +335,19 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
         }}>Удалить доску</button>
       </div>
     </section>
-    {board.stage!=='done' && <section className="panel controls"><h2>Колонки</h2>
-      <div className="controls-grid">
-        {board.columns.map((title,column)=><section className="column-settings" key={column+'-'+title+'-'+board.accents[column]}>
-          <div className="column-order"><strong>{column+1}. {title}</strong><button disabled={column===0} aria-label={'Переместить выше: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column-1}))}>↑</button><button disabled={column===board.columns.length-1} aria-label={'Переместить ниже: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column+1}))}>↓</button></div>
-          <Form label="Сохранить колонку" onSave={data=>change({...data,type:'columnEdit',column})}>
-            <label>Название<input name="name" defaultValue={title} required maxLength={60}/></label>
-            <AccentSelect value={board.accents[column]}/>
-          </Form>
-          {board.columns.length>1 && <Form label="Удалить колонку" onSave={async data=>{
-            if (confirm('Удалить колонку? Её карточки будут перенесены в выбранную колонку.')) {
-              await change({type:'columnRemove',column,destination:Number(data.destination)});
-            }
-          }}>
-            <label>Куда перенести карточки<select name="destination" required>
-              {board.columns.map((name,i)=>i===column?null:<option key={i} value={i}>{name}</option>)}
-            </select></label>
-          </Form>}
-        </section>)}
-        {board.columns.length<12 && <Form label="Добавить колонку" reset onSave={data=>change({...data,type:'columnAdd'})}>
-          <label>Название новой колонки<input name="name" required maxLength={60}/></label><AccentSelect/>
-        </Form>}
-      </div>
-    </section>}
+    <section className="panel controls"><h2>Этапы встречи</h2>
+      <Form key={board.enabledStages.join(',')} label="Сохранить этапы" onSave={data=>change({type:'stageConfig',enabledStages:Object.keys(stages).filter(key=>Boolean(data[key]))})}>
+        <p className="muted">Снимите все отметки для свободного режима без этапов.</p>
+        {Object.entries(stages).map(([key,title])=><label className="check" key={key}><input type="checkbox" name={key} defaultChecked={board.enabledStages.includes(key as Stage)}/>{title}</label>)}
+      </Form>
+    </section>
     </div></dialog>}
     <section className="panel meeting">
-      <div><h2>Этап встречи</h2><div className="stages">
-        {Object.entries(stages).map(([key,title])=><button type="button" className={board.stage===key?'selected':''} key={key}
+      {board.enabledStages.length>0 && <div><h2>Этап встречи</h2><div className="stages">
+        {Object.entries(stages).filter(([key])=>board.enabledStages.includes(key as Stage)).map(([key,title])=><button type="button" className={board.stage===key?'selected':''} key={key}
           aria-pressed={board.stage===key} disabled={!board.own || board.stage===key}
           onClick={()=>act(()=>change({type:'stage',stage:key}))}>{title}</button>)}
-      </div></div>
+      </div></div>}
       <div className="timer"><span>Таймер</span><strong>{formatted}</strong>
         <button type="button" aria-pressed={sound.enabled} onClick={()=>act(sound.toggle)}>{sound.enabled?'Звук включён':'Включить звук'}</button>
         {board.own && board.stage!=='done' && <Form label="Пуск" onSave={data=>change({type:'timer',seconds:Number(data.minutes)*60})}>
@@ -385,14 +368,30 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
         {board.columns.map((title,column)=>{
           const cards=board.cards.filter(c=>c.column===column).sort((a,b)=>(b.votes??0)-(a.votes??0));
           return <section className="column" data-accent={board.accents[column]} key={column+'-'+title}>
-            <h2>{title}<span>{cards.length}</span></h2>
+            {board.own && board.stage!=='done' ? <details className="inline-column"><summary><span>{title}</span><span>{cards.length} · ✎</span></summary><section className="column-settings">
+          <div className="column-order"><strong>{column+1}. {title}</strong><button disabled={column===0} aria-label={'Переместить влево: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column-1}))}>←</button><button disabled={column===board.columns.length-1} aria-label={'Переместить вправо: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column+1}))}>→</button></div>
+          <Form label="Сохранить колонку" onSave={data=>change({...data,type:'columnEdit',column})}>
+            <label>Название<input name="name" defaultValue={title} required maxLength={60}/></label>
+            <AccentSelect value={board.accents[column]}/>
+          </Form>
+          {board.columns.length>1 && <Form label="Удалить колонку" onSave={async data=>{
+            if (confirm('Удалить колонку? Её карточки будут перенесены в выбранную колонку.')) {
+              await change({type:'columnRemove',column,destination:Number(data.destination)});
+            }
+          }}>
+            <label>Куда перенести карточки<select name="destination" required>
+              {board.columns.map((name,i)=>i===column?null:<option key={i} value={i}>{name}</option>)}
+            </select></label>
+          </Form>}
+        </section></details> : <h2>{title}<span>{cards.length}</span></h2>}
             {cards.map(card=><CardView key={card.id} {...{card,board,change,act}}/>)}
-            {board.stage==='collect' && <Form label="+ Добавить карточку" reset onSave={data=>change({type:'cardAdd',column,text:data.text})}>
+            {(board.enabledStages.length===0 || board.stage==='collect') && <Form label="+ Добавить карточку" reset onSave={data=>change({type:'cardAdd',column,text:data.text})}>
               <textarea name="text" aria-label={'Карточка: '+title} placeholder="Запишите мысль…" required maxLength={2000}/>
             </Form>}
             {!cards.length && board.stage!=='collect' && <p className="muted">Карточек пока нет.</p>}
           </section>;
         })}
+        {board.own && board.stage!=='done' && board.columns.length<12 && <details className="column add-column"><summary>+ Добавить колонку</summary><Form label="Добавить" reset onSave={data=>change({...data,type:'columnAdd'})}><label>Название<input name="name" required maxLength={60}/></label><AccentSelect/></Form></details>}
       </div>
     </>}
     {tab==='actions' && <section className="panel records">
@@ -410,7 +409,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
           </details>
         </>}
       </article>)}
-      {board.own && board.stage==='actions' && <Form label="Добавить договорённость" reset onSave={data=>change({...data,type:'actionAdd'})}>
+      {board.own && (board.enabledStages.length===0 || board.stage==='actions') && <Form label="Добавить договорённость" reset onSave={data=>change({...data,type:'actionAdd'})}>
         <label>Действие<input name="text" required maxLength={500}/></label>
         <label>Ответственный<input name="responsible" required maxLength={80}/></label>
       </Form>}
@@ -425,7 +424,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
 function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;act:(work:()=>Promise<unknown>)=>void}) {
   const update = (type:string, extra:object={})=>change({type,id:card.id,...extra});
   const [editing,setEditing] = useState(false);
-  const canEdit = (board.own||card.mine) && ['collect','discuss'].includes(board.stage);
+  const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
   return <article className="card">
     <div className="card-heading"><p className="card-body">{card.text}</p>
       {canEdit && <button className="pencil" type="button" aria-label="Редактировать карточку" title="Редактировать карточку"
@@ -434,9 +433,10 @@ function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;a
     <p className="muted byline">{card.author||'Анонимно'}{card.mine?' · Ваша карточка':''}</p>
     {card.votes!==null && <p className="result">Голосов: {card.votes}</p>}
     {!board.hidden && <div className="reactions">
-      {card.reactions.map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}
+      {card.reactions.filter((r,i)=>i<3 || r.count>0).map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}
         onClick={()=>act(()=>update('reaction',{emoji:r.emoji}))}>{r.emoji} {r.count}</button>)}
-      {board.stage==='vote' && <button aria-pressed={card.voted} disabled={!card.voted&&board.votesUsed>=board.budget}
+      {board.stage!=='done' && <details className="reaction-picker"><summary aria-label="Другие реакции">···</summary><div>{card.reactions.map(r=><button key={r.emoji} type="button" aria-pressed={r.mine} onClick={()=>act(()=>update('reaction',{emoji:r.emoji}))}>{r.emoji}</button>)}</div></details>}
+      {(board.enabledStages.length===0 || board.stage==='vote') && <button aria-pressed={card.voted} disabled={!card.voted&&board.votesUsed>=board.budget}
         onClick={()=>act(()=>update('vote'))}>{card.voted?'Снять голос':'Голосовать'}</button>}
     </div>}
     {!board.hidden && <details><summary>Комментарии ({card.comments.length})</summary>
