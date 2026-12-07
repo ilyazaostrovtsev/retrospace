@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { FormEvent, ReactNode } from 'react';
 import './style.css';
@@ -139,7 +139,7 @@ function App() {
           location.hash = 'board=' + id;
         }}/>
       </section> : <Dashboard/>)}
-    </main>
+    </main><footer className="credit">RetroSpace · by I.Z.</footer>
   </>;
 }
 
@@ -236,6 +236,23 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const [settings,setSettings] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(()=>{ const dialog=drawer.current; if(settings && dialog && !dialog.open) dialog.showModal(); else if(!settings && dialog?.open) dialog.close(); },[settings,board?.own]);
+  const [sort,setSort] = useState('votes');
+  const [rename,setRename] = useState(false);
+  const positions = useRef(new Map<string,number>());
+  const columnsRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const next = new Map<string,number>();
+    columnsRef.current?.querySelectorAll<HTMLElement>('[data-card-id]').forEach(el=>{
+      const id=el.dataset.cardId!;
+      const top=el.getBoundingClientRect().top;
+      next.set(id,top);
+      if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const old=positions.current.get(id);
+      if(old!==undefined && Math.abs(old-top)>1) el.animate([{transform:'translateY('+(old-top)+'px)'},{transform:'translateY(0)'}],{duration:220,easing:'ease-out'});
+      else if(old===undefined && positions.current.size) el.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'translateY(0)'}],{duration:200});
+    });
+    positions.current=next;
+  },[board,sort]);
   const [tab,setTab] = useState<'board'|'actions'|'history'>('board');
   const [tick,setTick] = useState(Date.now);
   const [clock,setClock] = useState(0);
@@ -304,7 +321,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const formatted = String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');
 
   return <>
-    <div className="board-heading"><div><a href="#" className="muted">← Все доски</a><h1>{board.title}</h1></div>
+    <div className="board-heading"><div><a href="#" className="muted">← Все доски</a><h1>{board.own ? <button className="title-edit" onClick={()=>setRename(!rename)} title="Переименовать доску">{board.title} ✎</button> : board.title}</h1>{rename && board.own && <Form label="Сохранить" onSave={async data=>{await change({type:'settings',title:data.title});setRename(false);}}><input aria-label="Название доски" name="title" defaultValue={board.title} required maxLength={100}/><button type="button" onClick={()=>setRename(false)}>Отмена</button></Form>}</div>
       <div className="tools"><span className="status" data-live={live}>{live?'В сети':'Переподключение'}</span>
       {board.own && <button className="primary" onClick={()=>setSettings(true)}>Настройки доски</button>}</div>
     </div>
@@ -371,9 +388,11 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
       {(board.hidden || board.anonymous || board.stage==='vote') && <p className="muted">
         {[board.hidden&&'Видны только ваши карточки',board.anonymous&&'Имена авторов скрыты',board.stage==='vote'&&'Осталось голосов: '+(board.budget-board.votesUsed)].filter(Boolean).join(' · ')}
       </p>}
-      <div className="columns">
+      <div className="board-sort"><label>Сортировка <select value={sort} onChange={e=>setSort(e.target.value)}><option value="votes">По голосам</option><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="reactions">По реакциям</option><option value="comments">По комментариям</option></select></label>
+      {board.own && board.stage!=='done' && board.columns.length<12 && <details className="compact-add"><summary>+ Колонка</summary><Form label="Добавить" reset onSave={data=>change({...data,type:'columnAdd'})}><label>Название<input name="name" required maxLength={60}/></label><AccentSelect/></Form></details>}</div>
+      <div className="columns" ref={columnsRef}>
         {board.columns.map((title,column)=>{
-          const cards=board.cards.filter(c=>c.column===column).sort((a,b)=>(b.votes??0)-(a.votes??0));
+          const cards=board.cards.filter(c=>c.column===column).sort((a,b)=>sort==='new'?board.cards.indexOf(b)-board.cards.indexOf(a):sort==='old'?board.cards.indexOf(a)-board.cards.indexOf(b):sort==='reactions'?b.reactions.reduce((n,r)=>n+r.count,0)-a.reactions.reduce((n,r)=>n+r.count,0):sort==='comments'?b.comments.length-a.comments.length:(b.votes??0)-(a.votes??0));
           return <section className="column" data-accent={board.accents[column]} key={column+'-'+title}>
             {board.own && board.stage!=='done' ? <details className="inline-column"><summary><span>{title}</span><span>{cards.length} · ✎</span></summary><section className="column-settings">
           <div className="column-order"><strong>{column+1}. {title}</strong><button disabled={column===0} aria-label={'Переместить влево: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column-1}))}>←</button><button disabled={column===board.columns.length-1} aria-label={'Переместить вправо: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column+1}))}>→</button></div>
@@ -398,7 +417,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
             {!cards.length && board.stage!=='collect' && <p className="muted">Карточек пока нет.</p>}
           </section>;
         })}
-        {board.own && board.stage!=='done' && board.columns.length<12 && <details className="column add-column"><summary>+ Добавить колонку</summary><Form label="Добавить" reset onSave={data=>change({...data,type:'columnAdd'})}><label>Название<input name="name" required maxLength={60}/></label><AccentSelect/></Form></details>}
+
       </div>
     </>}
     {tab==='actions' && <section className="panel records">
@@ -433,7 +452,7 @@ function CardView({card,board,change,act}:{card:Card;board:Board;change:Change;a
   const [editing,setEditing] = useState(false);
   const [commentsOpen,setCommentsOpen] = useState(false);
   const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
-  return <article className="card">
+  return <article className="card" data-card-id={card.id}>
     <div className="card-heading"><p className="card-body">{card.text}</p>
       {canEdit && <button className="pencil" type="button" aria-label="Редактировать карточку" title="Редактировать карточку"
         aria-expanded={editing} onClick={()=>setEditing(!editing)}>✎</button>}
