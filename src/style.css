@@ -167,3 +167,33 @@ button { font-weight:550; padding:.45rem .7rem }
   background: linear-gradient(165deg, color-mix(in srgb, var(--column-accent, #926de3) 24%, var(--surface)) 0%, color-mix(in srgb, var(--column-accent, #926de3) 9%, var(--soft)) 48%, var(--soft) 100%);
 }
 .column[data-accent] > .card { background:var(--surface) }
+
+/* Dense retrospective workspace, independent of dashboard layout. */
+.top-inner { padding: .35rem 1rem }
+.brand span { width:1.55rem; height:1.55rem }
+.workspace { padding:.65rem .8rem; min-height:calc(100dvh - 45px); display:flex; flex-direction:column }
+.workspace .board-heading { margin:0 0 .45rem; gap:.4rem }
+.workspace h1 { font-size:1.35rem; margin:.2rem 0 }
+.workspace button { padding:.3rem .5rem; font-size:.8rem }
+.workspace .meeting { padding:.35rem .5rem; gap:.4rem; border-radius:4px }
+.workspace .meeting h2 { font-size:.7rem; margin:0 0 .2rem }
+.workspace .timer strong { font-size:1.1rem }
+.workspace .timer input { padding:.3rem; width:3.2rem }
+.workspace .tabs { margin:.35rem 0; padding-bottom:.3rem }
+.workspace .columns { flex:1; min-height:65vh; align-items:stretch; gap:.45rem; padding-bottom:.3rem }
+.workspace .column { flex:1 0 210px; max-width:none; padding:.45rem; border-radius:4px }
+.workspace .add-column { flex:0 0 135px; align-self:stretch }
+.workspace .column h2,.workspace .inline-column > summary { font-size:.82rem; padding:.25rem .1rem; margin:0 }
+.workspace .inline-column { margin-bottom:.35rem }
+.workspace .card { padding:.45rem .5rem; border-radius:4px; margin-bottom:.35rem; border-left:2px solid var(--column-accent,var(--line)) }
+.workspace .card p { margin:.1rem 0 .3rem; font-size:.82rem }
+.workspace .card .byline { font-size:.7rem }
+.workspace .pencil { width:1.55rem; height:1.55rem; padding:0 }
+.workspace .reactions { gap:.2rem }
+.workspace .reactions button,.workspace .reaction-picker > summary { padding:.15rem .35rem; font-size:.75rem }
+.workspace .card details { margin-top:.25rem; font-size:.75rem }
+.card-compose { margin:0 0 .4rem }
+.card-compose > summary { list-style:none; text-align:center; background:color-mix(in srgb,var(--column-accent,var(--accent)) 19%,var(--surface)); border-radius:3px; padding:.25rem; cursor:pointer }
+.card-compose > summary:hover { background:color-mix(in srgb,var(--column-accent,var(--accent)) 30%,var(--surface)) }
+.card-compose textarea { min-height:3rem }
+@media(max-width:660px) { .workspace { padding:.5rem } .workspace .column { flex-basis:min(78vw,260px) } .workspace .add-column { flex-basis:135px } }
