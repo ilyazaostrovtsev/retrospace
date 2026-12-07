@@ -472,8 +472,12 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
   const reactionDialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{if(board.hidden || board.stage==='done') reactionDialog.current?.close();},[board.hidden,board.stage]);
   const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
-  return <article className="card" data-card-id={card.id}>
-    {!editing && <div className="card-heading">{canEdit&&board.stage!=='done'&&<span className="card-grip" draggable onDragStart={onDragCard} title="Перетащить карточку" aria-label="Перетащить карточку">⠿</span>}<p className="card-body">{card.text}</p>
+  const draggableCard=canEdit&&!editing&&board.stage!=='done';
+  const dragBlocked=useRef(false);
+  return <article className="card" data-card-id={card.id} draggable={draggableCard}
+    onPointerDown={e=>{dragBlocked.current=e.target instanceof Element&&!!e.target.closest('button,input,textarea,select,a,dialog,summary,label,[contenteditable]');}}
+    onDragStart={e=>{if(!draggableCard||dragBlocked.current){e.preventDefault();return;}onDragCard(e);}}> 
+    {!editing && <div className="card-heading"><p className="card-body">{card.text}</p>
       {canEdit && <button className="pencil" type="button" aria-label="Редактировать карточку" title="Редактировать карточку"
         aria-expanded={editing} onClick={()=>setEditing(!editing)}>✎</button>}
     </div>}
