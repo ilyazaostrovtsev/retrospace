@@ -32,7 +32,7 @@ export function snapshot(row, user, names, now = Date.now()) {
   const own = isOwner || (b.facilitators ?? []).includes(user);
   const votesUsed = b.cards.filter(card => card.voters.includes(user)).length;
   return {
-    boardTheme: b.boardTheme ?? null, timerTone: b.timerTone ?? 'chime', timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
+    defaultEmoji: b.defaultEmoji ?? '👍', boardTheme: b.boardTheme ?? null, timerTone: b.timerTone ?? 'chime', timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
     deadline: b.deadline, pausedMs: b.pausedMs ?? null, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
     id: row.id, own, isOwner, members: isOwner ? [...names].filter(([id])=>id!==row.owner).map(([id,name])=>({id,name,facilitator:(b.facilitators??[]).includes(id)})) : [], now, votesUsed, columnVersion: b.columnVersion ?? 0,
     accents: b.columns.map((_, index) => b.accents?.[index] ?? accents[index % accents.length]),
@@ -76,7 +76,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     return record;
   };
   let label;
-  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'boardTheme', 'facilitator'].includes(input.type), 'Ретроспектива завершена', 409);
+  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'boardTheme', 'facilitator', 'defaultEmoji'].includes(input.type), 'Ретроспектива завершена', 409);
   switch (input.type) {
     case 'stageConfig': {
       facilitator();
@@ -173,6 +173,12 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       b.hidden = input.hidden;
       b.anonymous = input.anonymous;
       label = 'Изменены настройки видимости';
+      break;
+    case 'defaultEmoji':
+      facilitator();
+      demand(emoji.includes(input.emoji), 'Выберите реакцию');
+      b.defaultEmoji = input.emoji;
+      label = 'Изменена основная реакция';
       break;
     case 'boardTheme':
       facilitator();
