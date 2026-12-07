@@ -14,7 +14,7 @@ type Card = {
   reactions:{emoji:string; count:number; mine:boolean}[];
 };
 type Board = Summary & {
-  timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null;
+  timerTone:'chime'|'soft'|'bell'; timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null;
   now:number; budget:number; votesUsed:number; revision:number;
   accents:(keyof typeof accents)[]; publicKey:string|null; columnVersion:number;
   actions:{id:string; text:string; responsible:string; done:boolean}[];
@@ -146,6 +146,8 @@ function App() {
 function Dashboard() {
   const [boards,setBoards] = useState<Summary[]>();
   const [editing,setEditing] = useState<string|null>(null);
+  const [custom,setCustom] = useState<{id:string;label:string;columns:string[]}[]>(()=>{try{return JSON.parse(localStorage.getItem('retrospace.templates')||'[]')}catch{return []}});
+  const saveTemplates=(items:typeof custom)=>{localStorage.setItem('retrospace.templates',JSON.stringify(items));setCustom(items);};
   const [templates,setTemplates] = useState<Record<string,{label:string}>>({});
   const [error,setError] = useState('');
   useEffect(()=>{
@@ -169,19 +171,21 @@ function Dashboard() {
       </section>
       <section className="panel"><h2>Новая ретроспектива</h2>
         <Form label="Создать доску" onSave={async data=>{
-          const {id}=await api<{id:string}>('/boards',data);
+          const selected=custom.find(t=>t.id===data.template);
+          const {id}=await api<{id:string}>('/boards',selected?{...data,template:'custom',columns:selected.columns}:data);
           location.hash='board='+id;
         }}>
           <label>Название<input name="title" required maxLength={100} placeholder="Ретро спринта"/></label>
-          <label>Шаблон<select name="template" required>{Object.entries(templates).map(([id,t])=><option key={id} value={id}>{t.label}</option>)}</select></label>
+          <label>Шаблон<select name="template" required>{Object.entries(templates).map(([id,t])=><option key={id} value={id}>{t.label}</option>)}{custom.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
         </Form>
+        <details><summary>Мои шаблоны</summary><Form label="Сохранить шаблон" reset onSave={async data=>{const columns=String(data.columns).split('\n').map(c=>c.trim()).filter(Boolean);if(!columns.length||columns.length>12||columns.some(c=>c.length>60))throw Error('От 1 до 12 колонок, до 60 символов каждая');saveTemplates([...custom,{id:crypto.randomUUID(),label:String(data.label).trim(),columns}]);}}><label>Название шаблона<input name="label" required maxLength={80}/></label><label>Колонки (каждая с новой строки)<textarea name="columns" required maxLength={750}/></label></Form>{custom.map(t=><div key={t.id} className="board-actions"><span>{t.label}</span><button onClick={()=>saveTemplates(custom.filter(x=>x.id!==t.id))}>Удалить</button></div>)}<p className="muted">Шаблоны сохраняются в этом браузере.</p></details>
       </section>
     </div>
   </>;
 }
 
 type Change = (data:object)=>Promise<Board>;
-function useTimerSound(deadline:number|null, now:number, shared:boolean) {
+function useTimerSound(deadline:number|null, now:number, shared:boolean, tone:'chime'|'soft'|'bell') {
   const context = useRef<AudioContext|null>(null);
   const armed = useRef<number|null>(null);
   const played = useRef<number|null>(null);
@@ -194,7 +198,7 @@ function useTimerSound(deadline:number|null, now:number, shared:boolean) {
     const audio=context.current;
     if (!audio || audio.state!=='running' || armed.current!==deadline || played.current===deadline) return;
     played.current=deadline;
-    for (const [index,frequency] of [660,880,1100].entries()) {
+    for (const [index,frequency] of (tone==='soft'?[440,550]:tone==='bell'?[1046,784,1046]:[660,880,1100]).entries()) {
       const tone=audio.createOscillator();
       const level=audio.createGain();
       const start=audio.currentTime+index*0.19;
@@ -206,7 +210,7 @@ function useTimerSound(deadline:number|null, now:number, shared:boolean) {
       tone.start(start);
       tone.stop(start+0.17);
     }
-  },[deadline,now,enabled,shared]);
+  },[deadline,now,enabled,shared,tone]);
 
   const unlock = async () => {
     context.current ??= new AudioContext();
@@ -256,7 +260,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const [tab,setTab] = useState<'board'|'actions'|'history'>('board');
   const [tick,setTick] = useState(Date.now);
   const [clock,setClock] = useState(0);
-  const sound = useTimerSound(board?.deadline ?? null,tick+clock,board?.timerSound ?? false);
+  const sound = useTimerSound(board?.deadline ?? null,tick+clock,board?.timerSound ?? false,board?.timerTone ?? 'chime');
   const path = '/boards/'+encodeURIComponent(id);
   const accept = (data:Board) => {
     setClock(data.now-Date.now());
@@ -357,6 +361,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
         }}>Удалить доску</button>
       </div>
     </section>
+    <section className="panel controls"><h2>Сигнал таймера</h2><label>Мелодия<select value={board.timerTone} disabled={board.stage==='done'} onChange={e=>act(()=>change({type:'timerTone',tone:e.target.value}))}><option value="chime">Три ноты</option><option value="soft">Мягкий сигнал</option><option value="bell">Колокольчик</option></select></label></section>
     <section className="panel controls"><h2>Этапы встречи</h2>
       <Form key={board.enabledStages.join(',')} label="Сохранить этапы" onSave={data=>change({type:'stageConfig',enabledStages:Object.keys(stages).filter(key=>Boolean(data[key]))})}>
         <p className="muted">Снимите все отметки для свободного режима без этапов.</p>
