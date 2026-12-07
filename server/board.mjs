@@ -31,7 +31,7 @@ export function snapshot(row, user, names, now = Date.now()) {
   const own = row.owner === user;
   const votesUsed = b.cards.filter(card => card.voters.includes(user)).length;
   return {
-    timerTone: b.timerTone ?? 'chime', timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
+    boardTheme: b.boardTheme ?? null, timerTone: b.timerTone ?? 'chime', timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
     deadline: b.deadline, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
     id: row.id, own, now, votesUsed, columnVersion: b.columnVersion ?? 0,
     accents: b.columns.map((_, index) => b.accents?.[index] ?? accents[index % accents.length]),
@@ -75,7 +75,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     return record;
   };
   let label;
-  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public'].includes(input.type), 'Ретроспектива завершена', 409);
+  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'boardTheme'].includes(input.type), 'Ретроспектива завершена', 409);
   switch (input.type) {
     case 'stageConfig': {
       facilitator();
@@ -172,6 +172,12 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       b.hidden = input.hidden;
       b.anonymous = input.anonymous;
       label = 'Изменены настройки видимости';
+      break;
+    case 'boardTheme':
+      facilitator();
+      demand(input.theme === null || ['light','dark','sunset','forest','ocean','twilight','sand','aurora'].includes(input.theme), 'Неизвестная тема');
+      b.boardTheme = input.theme;
+      label = 'Изменено оформление доски';
       break;
     case 'timerTone':
       facilitator();
