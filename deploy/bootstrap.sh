@@ -25,7 +25,7 @@ if [[ $mode == install ]]; then
     nginx -t
 fi
 curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --max-time 120 \
-    https://codeload.github.com/ilyazaostrovtsev/retrospace/tar.gz/refs/heads/retrospace-v1 -o "$tmp/source.tar.gz"
+    https://codeload.github.com/ilyazaostrovtsev/retrospace/tar.gz/refs/heads/retrospace-studio -o "$tmp/source.tar.gz"
 mkdir "$tmp/source"
 tar -xzf "$tmp/source.tar.gz" --strip-components=1 -C "$tmp/source"
 bash "$tmp/source/deploy/$mode.sh"
