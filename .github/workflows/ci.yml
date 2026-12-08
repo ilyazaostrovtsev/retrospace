@@ -1,9 +1,9 @@
 name: RetroSpace CI
 on:
   push:
-    branches: [retrospace-v1]
+    branches: [retrospace-v1, retrospace-studio]
   pull_request:
-    branches: [retrospace-v1]
+    branches: [retrospace-v1, retrospace-studio]
   workflow_dispatch:
 permissions:
   contents: read
