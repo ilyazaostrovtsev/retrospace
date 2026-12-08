@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { FormEvent, ReactNode } from 'react';
 import './style.css';
@@ -17,7 +17,7 @@ type Card = {
 };
 type Board = Summary & {
   defaultEmoji:string; boardTheme:string|null; timerTone:'chime'|'soft'|'bell'; timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
-  online?:{id:string;name:string}[]; now:number; budget:number; votesUsed:number; revision:number;
+  online?:{id:string;name:string;self?:boolean}[]; now:number; budget:number; votesUsed:number; revision:number;
   accents:(keyof typeof accents)[]; publicKey:string|null; columnVersion:number;
   actions:{id:string; text:string; responsible:string; done:boolean}[];
   history:{id:string; label:string; at:number}[];
@@ -248,6 +248,24 @@ function AccentSelect({value='violet'}:{value?:keyof typeof accents}) {
   </select></label>;
 }
 
+function BoardTool({ label, hint, icon, pressed, onClick, className, children }:{
+  label:string; hint:string; icon:'focus'|'density'|'settings'; pressed?:boolean;
+  onClick:()=>void; className?:string; children?:ReactNode;
+}) {
+  const hintId = useId();
+  const [dismissed,setDismissed] = useState(false);
+
+  return <span className="studio-tool" data-dismissed={dismissed}
+    onPointerEnter={()=>setDismissed(false)} onBlur={()=>setDismissed(false)}
+    onKeyDown={event=>{if(event.key==='Escape')setDismissed(true);}}>
+    <button type="button" className={className} aria-label={label} aria-describedby={hintId}
+      aria-pressed={pressed} onClick={onClick}>
+      <StudioIcon name={icon}/>{children}
+    </button>
+    <span className="studio-tool-hint" id={hintId} role="tooltip">{hint}</span>
+  </span>;
+}
+
 function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const [board,setBoard] = useState<Board>();
   const [focus,setFocus]=useState(false);
@@ -368,6 +386,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     void work().catch(error=>setErr(errorText(error)));
   };
   if (!board) return <><a href="#" className="back-link"><svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg> Все доски</a><p role={err?'alert':undefined}>{err||'Загрузка…'}</p></>;
+  const online = board.online?.filter(participant=>focus || !participant.self) ?? [];
   const remaining = Math.max(0, Math.ceil((board.pausedMs ?? ((board.deadline??0) - tick - clock))/1000));
   const running=!!board.deadline && remaining>0;
   const paused=!!board.pausedMs;
@@ -375,8 +394,21 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
 
   return <>
     <div className="board-heading"><div><a href="#" className="muted back-link"><svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg> Все доски</a><h1>{board.own ? <button className="title-edit" onClick={()=>setRename(!rename)} title="Переименовать доску">{board.title} <svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20H4v-8L15 1l8 8-11 11ZM12 4l8 8"/></svg></button> : board.title}</h1>{rename && board.own && <Form label="Сохранить" onSave={async data=>{await change({type:'settings',title:data.title});setRename(false);}}><input aria-label="Название доски" name="title" defaultValue={board.title} required maxLength={100}/><button type="button" onClick={()=>setRename(false)}>Отмена</button></Form>}</div>
-      <div className="tools studio-board-tools"><button type="button" title="Режим фокусировки" aria-label={focus?"Выйти из режима фокусировки":"Режим фокусировки"} aria-pressed={focus} onClick={()=>setFocus(v=>!v)}><StudioIcon name="focus"/></button><button type="button" title="Плотность карточек" aria-label="Комфортная плотность карточек" aria-pressed={density==="comfortable"} onClick={()=>setDensity(v=>v==="compact"?"comfortable":"compact")}><StudioIcon name="density"/></button><div className="studio-presence" aria-label="Участники онлайн">{board.online?.slice(0,5).map(p=><span className="studio-avatar" key={p.id} title={p.name}>{p.name.slice(0,1).toUpperCase()}</span>)}{(board.online?.length??0)>5&&<small>+{board.online!.length-5}</small>}</div><span className="status" data-live={live}>{live?'В сети':'Переподключение'}</span>
-      {board.own && <button className="studio-settings" onClick={()=>setSettings(true)}><StudioIcon name="settings"/> Настройки доски</button>}</div>
+      <div className="tools studio-board-tools">
+        <BoardTool icon="focus" label="Режим фокусировки" pressed={focus}
+          hint={focus?'Показать верхнюю панель и ссылку на все доски':'Скрыть верхнюю панель и ссылку на все доски'}
+          onClick={()=>setFocus(value=>!value)}/>
+        <BoardTool icon="density" label="Комфортная плотность карточек" pressed={density==='comfortable'}
+          hint={density==='comfortable'?'Сделать карточки компактнее':'Увеличить отступы и текст карточек'}
+          onClick={()=>setDensity(value=>value==='compact'?'comfortable':'compact')}/>
+        {online.length>0 && <div className="studio-presence" role="group" aria-label="Участники онлайн">
+          {online.slice(0,5).map(participant=><span className="studio-avatar" key={participant.id} title={participant.name}>{participant.name.slice(0,1).toUpperCase()}</span>)}
+          {online.length>5 && <small>+{online.length-5}</small>}
+        </div>}
+        <span className="status" data-live={live}>{live?'В сети':'Переподключение'}</span>
+        {board.own && <BoardTool className="studio-settings" icon="settings" label="Настройки доски"
+          hint="Открыть настройки и приглашения" onClick={()=>setSettings(true)}>Настройки доски</BoardTool>}
+      </div>
     </div>
     {board.own && <dialog ref={drawer} className="settings-drawer" aria-labelledby="settings-title" onClose={()=>setSettings(false)} onClick={e=>{if(e.target===e.currentTarget)setSettings(false);}}><div className="drawer-body"><header className="drawer-header"><h2 id="settings-title">Настройки доски</h2><button autoFocus onClick={()=>setSettings(false)} aria-label="Закрыть настройки">×</button></header>
     {err && <p className="error" role="alert">{err}</p>}
@@ -430,7 +462,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
       <div className="timer" data-running={running} data-paused={paused}><span>Таймер</span><strong>{formatted}</strong>
         {board.own && <button type="button" aria-pressed={board.timerSound} disabled={board.stage==='done'} onClick={()=>act(async()=>{if(!board.timerSound) void sound.unlock().catch(()=>{}); await change({type:'timerSound',enabled:!board.timerSound});})}>{board.timerSound?'🔔 Звук всем':'🔕 Звук всем'}</button>}
         {!board.own && board.timerSound && <span className="muted">🔔 Звук включён ведущим</span>}
-        {board.timerSound && !sound.enabled && <button type="button" onClick={()=>act(sound.unlock)}>Разрешить звук</button>}
+        {board.timerSound && !sound.enabled && <button type="button" title="Разрешить браузеру воспроизвести сигнал окончания таймера в этой вкладке" onClick={()=>act(sound.unlock)}>Включить звук у себя</button>}
         {board.own && board.stage!=='done' && !running && !paused && <Form label="Пуск" onSave={data=>change({type:'timer',seconds:Number(data.minutes)*60})}>
           <input name="minutes" type="number" aria-label="Минуты" min="1" max="120" defaultValue="5" required/>
         </Form>}

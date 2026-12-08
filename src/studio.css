@@ -77,3 +77,31 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 @media(max-width:660px) { .top-inner {padding:8px 12px;} .workspace {padding:10px;} .studio-user {font-size:0;gap:0;} .studio-search kbd{display:none;} .home-workspace {padding:14px 0;} .workspace .studio-meeting {padding:8px;} .workspace .column {flex-basis:min(82vw,300px);} .studio-board-tools button {min-height:40px;} }
 @media(pointer:coarse) { .studio-favorite,.studio-view-switch button {min-width:44px;min-height:44px;} .workspace .card .reactions>button,.workspace .card .pencil {min-width:38px;min-height:38px;} }
 @media(prefers-reduced-motion:reduce) { button {transition:none;} }
+
+.studio-presence { display:flex;align-items:center;gap:4px; }
+.studio-tool { position:relative;display:inline-flex; }
+.studio-tool-hint {
+  position:absolute;
+  z-index:5;
+  inset-block-start:100%;
+  inset-inline-start:0;
+  width:max-content;
+  max-width:min(170px, 42vw);
+  padding:6px 8px;
+  border:1px solid var(--line);
+  border-radius:var(--studio-radius);
+  background:var(--surface);
+  color:var(--ink);
+  font-size:12px;
+  line-height:1.4;
+  visibility:hidden;
+  pointer-events:none;
+}
+.studio-tool:last-child .studio-tool-hint { inset-inline-start:auto;inset-inline-end:0; }
+.studio-tool[data-dismissed=false]:has(button:focus-visible) .studio-tool-hint { visibility:visible;pointer-events:auto; }
+@media (hover:hover) {
+  .studio-tool[data-dismissed=false]:hover .studio-tool-hint { visibility:visible;pointer-events:auto; }
+}
+@media (max-width:660px) {
+  .studio-tool:last-child .studio-tool-hint { max-width:125px; }
+}
