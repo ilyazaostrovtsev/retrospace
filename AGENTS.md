@@ -1,6 +1,6 @@
 # RetroSpace — development instructions
 
-Work on retrospace-v1. Preserve existing behavior, user-approved compact UI, eight themes and orbital brand. React/Vite SPA, Fastify/SQLite backend; no Next.js migration. Do not deploy or alter production data merely to test.
+Work on retrospace-studio for Studio Edition; keep retrospace-v1 unchanged until approved. Preserve color gradients on columns and cards. Preserve existing behavior, user-approved compact UI, eight themes and orbital brand. React/Vite SPA, Fastify/SQLite backend; no Next.js migration. Do not deploy or alter production data merely to test.
 
 ## Skills and upstream references
 Read relevant upstream rules when working on the corresponding area:
@@ -35,3 +35,6 @@ These commands are setup instructions, not proof of installation. If a skill is 
 - Check browser console/network errors, capture screenshots for visual changes, and use isolated browser contexts for multiple participants.
 - Never commit test credentials, production session state, or private screenshots.
 - Report which tests actually ran and passed, failures, unavailable tools and unverified behavior. Do not claim browser validation based on code review alone.
+
+## Studio design
+Use restrained 4–7px corners, semantic theme tokens, thin borders, subtle column/card gradients, compact toolbar and accessible controls. Preserve board functionality; local favorites, density and view preference must not alter shared board state. Presence is scoped to the current authorized board and anonymized when anonymous mode is enabled.
