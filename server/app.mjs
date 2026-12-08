@@ -60,7 +60,12 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
   const canListen = (peer) => peer.guest
     ? Boolean(guestSession.get(hash(peer.token), peer.board, Date.now()))
     : Boolean(session(peer.token) && queryBoard.get(peer.board, peer.user));
-  const view = (row, user) => snapshot(row, user, new Map(namesByBoard.all(row.id).map(u => [u.id, u.name])));
+  const view = (row, user) => {
+    const names = new Map(namesByBoard.all(row.id).map(u => [u.id, u.name]));
+    const state = snapshot(row, user, names);
+    const online = [...new Set([...sockets].filter(p=>p.board===row.id && p.ws.readyState===1 && canListen(p)).map(p=>p.user))];
+    return {...state,online:online.map((id,index)=>({id:state.anonymous?String(index):id,name:state.anonymous?'Участник':names.get(id)??'Гость'}))};
+  };
   const payload = (request) => {
     if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) throw fail(400, 'Ожидаются данные формы');
     return request.body;
@@ -314,10 +319,10 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     const { token, user, guest } = request.boardAccess;
     const peer = { ws, token, user, guest, board: request.params.id, alive: true };
     sockets.add(peer);
-    ws.on('close', () => sockets.delete(peer));
+    ws.on('close', () => { sockets.delete(peer); if (sockets.size) notify(peer.board); });
     ws.on('pong', () => { peer.alive = true; });
     ws.on('message', () => ws.close(1008));
-    ws.send('refresh');
+    notify(peer.board);
   });
   if (staticDir && existsSync(resolve(staticDir, 'index.html'))) {
     await app.register(serveStatic, { root: resolve(staticDir), index: false });
