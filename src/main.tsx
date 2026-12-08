@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { FormEvent, ReactNode } from 'react';
 import './style.css';
+import './studio.css';
 
 const stages = { collect:'Сбор', discuss:'Обсуждение', vote:'Голосование', actions:'Договорённости', done:'Завершено' };
 const reactionOptions = ['👍','💜','🎉','🌚','😂','🔥','❤️','👏','🤔','😢','😡','👎','🚀','👀','💯','🙌'];
@@ -65,6 +66,10 @@ function Form({children, label, onSave, reset = false, compact = false, icon = '
 const themes = [
   ['light','День','Чистый свет'],['dark','Ночь','Мягкий графит'],['sunset','Закат','Тёплая терракота'],['forest','Лес','Природный шалфей'],['ocean','Океан','Глубокая синева'],['twilight','Сумерки','Черника и лаванда'],['sand','Песок','Лён и кофе'],['aurora','Северное сияние','Изумруд и индиго']
 ] as const;
+function StudioIcon({name}:{name:'star'|'grid'|'list'|'search'|'focus'|'density'|'settings'}) {
+  const paths={star:'m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z',grid:'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',search:'M20 20l-4-4M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',focus:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',density:'M4 6h16M4 12h16M4 18h16',settings:'M4 7h16M4 17h16M9 4v6m6 4v6'};
+  return <svg className="studio-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>;
+}
 function App() {
   const [user,setUser] = useState<User|null|undefined>();
   const [setup,setSetup] = useState(false);
@@ -111,7 +116,7 @@ function App() {
     <header className="top"><div className="top-inner">
       <a href="#" className="brand"><img className="brand-logo" src="/retrospace.svg" alt="" width="32" height="32"/> RetroSpace</a>
       <div className="tools">
-        {user && <span className="user">{user.name}</span>}
+        {user && <span className="user studio-user"><span className="studio-avatar" aria-hidden="true">{user.name.slice(0,1).toUpperCase()}</span>{user.name}</span>}
         <button className="theme-trigger" onClick={()=>themeDialog.current?.showModal()} aria-label="Выбрать тему" title="Оформление" aria-haspopup="dialog"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 1.4-3.4 1.5 1.5 0 0 1 1.1-2.6H18a3 3 0 0 0 3-3 9 9 0 0 0-9-9Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg></button>
         <dialog ref={themeDialog} className="theme-dialog" aria-label="Оформление" onClick={e=>{if(e.target===e.currentTarget)themeDialog.current?.close();}}><div className="theme-dialog-body"><header><div><h2>Оформление</h2><p className="muted">Выберите настроение рабочего пространства</p></div><button type="button" aria-label="Закрыть" onClick={()=>themeDialog.current?.close()}>×</button></header><div className="theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={theme===id} onClick={()=>setTheme(id)}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{name}</strong>{theme===id&&<span aria-hidden="true">✓</span>}</div><small>{desc}</small></button>)}</div><p className="muted theme-note">Личная тема сохраняется в браузере. На доске с общим оформлением действует тема ведущего.</p></div></dialog>
         {user && <button onClick={()=>void api('/logout',{}).then(signedOut).catch(err=>setError(errorText(err)))}>Выйти</button>}
@@ -150,6 +155,13 @@ function App() {
 }
 
 function Dashboard() {
+  const [query,setQuery]=useState('');
+  const [view,setView]=useState(()=>localStorage.getItem('retrospace.boardView')==='list'?'list':'grid');
+  const [favorites,setFavorites]=useState<string[]>(()=>{try{const value=JSON.parse(localStorage.getItem('retrospace.favorites')||'[]');return Array.isArray(value)?value.filter(x=>typeof x==='string'):[];}catch{return [];}});
+  const searchRef=useRef<HTMLInputElement>(null);
+  useEffect(()=>{localStorage.setItem('retrospace.boardView',view);},[view]);
+  useEffect(()=>{localStorage.setItem('retrospace.favorites',JSON.stringify(favorites));},[favorites]);
+  useEffect(()=>{const handler=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();searchRef.current?.focus();}};window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);},[]);
   const [boards,setBoards] = useState<Summary[]>();
   const [editing,setEditing] = useState<string|null>(null);
   const [custom,setCustom] = useState<{id:string;label:string;columns:string[]}[]>(()=>{try{return JSON.parse(localStorage.getItem('retrospace.templates')||'[]')}catch{return []}});
@@ -170,12 +182,14 @@ function Dashboard() {
   useEffect(()=>{if(mode&&!modal.current?.open)modal.current?.showModal();else if(!mode&&modal.current?.open)modal.current.close();},[mode]);
   const editTemplate=(t?:typeof custom[number])=>{setTemplateId(t?.id??null);setDraft(t?[...t.columns]:['','']);};
   return <div className="home-workspace">
-    <div className="home-heading"><div><p className="eyebrow">Рабочее пространство</p><h1>Ретроспективы</h1><p className="muted">{boards?.length??0} досок</p></div><div className="home-tools"><button onClick={()=>{editTemplate();setMode('templates');}}>Шаблоны</button><button className="primary" onClick={()=>setMode('board')}>+ Новая доска</button></div></div>
+    <div className="home-heading"><div><p className="eyebrow">Рабочее пространство / Мои доски</p><h1>Ретроспективы</h1><p className="muted">{boards?.length??0} досок</p></div><div className="home-tools"><button onClick={()=>{editTemplate();setMode('templates');}}>Шаблоны</button><button className="primary" onClick={()=>setMode('board')}>+ Новая доска</button></div></div>
     {error && <p className="error" role="alert">{error}</p>}
-    <section className="home-board-grid" aria-label="Ваши доски">
-      {boards?.map(b=><article className="home-board" key={b.id}><div className="home-board-top"><img className="board-mark" src="/retrospace.svg" alt="" width="35" height="35"/>{b.own&&<details className="home-menu"><summary aria-label="Действия доски">···</summary><div><button onClick={()=>setEditing(editing===b.id?null:b.id)}>Переименовать</button><button onClick={()=>{setCopySource(b);setMode("copy");}}>Копировать</button><button className="danger" onClick={()=>{if(confirm('Удалить доску «'+b.title+'»?'))void api('/boards/'+b.id,undefined,'DELETE').then(()=>setBoards(old=>old?.filter(x=>x.id!==b.id))).catch(err=>setError(errorText(err)));}}>Удалить</button></div></details>}</div><a className="home-board-link" href={'#board='+b.id}><h2>{b.title}</h2><p className="muted">{stages[b.stage]} · {b.own?'Ведущий':'Участник'} <span>↗</span></p></a>
+    <div className="studio-dashboard-tools"><label className="studio-search"><StudioIcon name="search"/><input ref={searchRef} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти доску…" aria-label="Поиск досок"/><kbd>Ctrl K</kbd></label><div className="studio-view-switch"><button type="button" aria-label="Сетка" aria-pressed={view==='grid'} onClick={()=>setView('grid')}><StudioIcon name="grid"/></button><button type="button" aria-label="Список" aria-pressed={view==='list'} onClick={()=>setView('list')}><StudioIcon name="list"/></button></div></div>
+    <section className={'home-board-grid studio-view-'+view} aria-label="Ваши доски">
+      {boards?.filter(b=>b.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).toSorted((a,b)=>Number(favorites.includes(b.id))-Number(favorites.includes(a.id))).map(b=><article className="home-board" data-stage={b.stage} key={b.id}><div className="home-board-top"><span className="studio-board-mark"><StudioIcon name="grid"/></span><button className="studio-favorite" type="button" aria-label={favorites.includes(b.id)?'Убрать из избранного':'В избранное'} aria-pressed={favorites.includes(b.id)} onClick={()=>setFavorites(old=>old.includes(b.id)?old.filter(x=>x!==b.id):[...old,b.id])}><StudioIcon name="star"/></button>{b.own&&<details className="home-menu"><summary aria-label="Действия доски">···</summary><div><button onClick={()=>setEditing(editing===b.id?null:b.id)}>Переименовать</button><button onClick={()=>{setCopySource(b);setMode("copy");}}>Копировать</button><button className="danger" onClick={()=>{if(confirm('Удалить доску «'+b.title+'»?'))void api('/boards/'+b.id,undefined,'DELETE').then(()=>setBoards(old=>old?.filter(x=>x.id!==b.id))).catch(err=>setError(errorText(err)));}}>Удалить</button></div></details>}</div><a className="home-board-link" href={'#board='+b.id}><h2>{b.title}</h2><p className="muted">{stages[b.stage]} · {b.own?'Ведущий':'Участник'} <span>↗</span></p></a>
       {editing===b.id&&b.own&&<Form label="Сохранить" onSave={async data=>{const updated=await api<Board>('/boards/'+b.id+'/change',{type:'settings',title:data.title});setBoards(old=>old?.map(x=>x.id===b.id?{...x,title:updated.title}:x));setEditing(null);}}><input aria-label="Название" name="title" defaultValue={b.title} required maxLength={100}/></Form>}</article>)}
-      {boards&&<button className="home-new" onClick={()=>setMode('board')}>＋<span>Новая ретроспектива</span></button>}
+      {boards && query.trim() && !boards.some(b=>b.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) && <p className="muted">Ничего не найдено</p>}
+      {boards&&!query.trim()&&<button className="home-new" onClick={()=>setMode('board')}>＋<span>Новая ретроспектива</span></button>}
       {!boards&&!error&&<p>Загрузка…</p>}
     </section>
     <dialog ref={modal} className="home-dialog" onClose={()=>setMode(null)} onClick={e=>{if(e.target===e.currentTarget)setMode(null);}}><div className="home-dialog-body"><header><h2>{mode==='copy'?'Копирование доски':mode==='board'?'Новая ретроспектива':'Мои шаблоны'}</h2><button aria-label="Закрыть" onClick={()=>setMode(null)}>×</button></header>
@@ -236,6 +250,10 @@ function AccentSelect({value='violet'}:{value?:keyof typeof accents}) {
 
 function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const [board,setBoard] = useState<Board>();
+  const [focus,setFocus]=useState(false);
+  const [density,setDensity]=useState(()=>localStorage.getItem('retrospace.density')==='comfortable'?'comfortable':'compact');
+  useEffect(()=>{document.documentElement.dataset.studioFocus=String(focus);return()=>{delete document.documentElement.dataset.studioFocus;};},[focus]);
+  useEffect(()=>{document.documentElement.dataset.studioDensity=density;localStorage.setItem('retrospace.density',density);return()=>{delete document.documentElement.dataset.studioDensity;};},[density]);
   useLayoutEffect(()=>{
     const root=document.documentElement;
     if(board?.boardTheme){root.dataset.boardTheme=board.boardTheme;root.dataset.theme=board.boardTheme;}
@@ -252,6 +270,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const [compose,setCompose]=useState<number|null>(null);
   const [sort,setSort] = useState('votes');
   const [rename,setRename] = useState(false);
+  useEffect(()=>{const handler=(e:KeyboardEvent)=>{if(document.querySelector('dialog[open]')||e.target instanceof Element&&e.target.closest('input,textarea,select,button,[contenteditable]'))return;if(e.key==='Escape')setFocus(false);if(e.altKey&&e.key.toLowerCase()==='n'&&board&&board.stage!=='done'&&(board.enabledStages.length===0||board.stage==='collect')){e.preventDefault();setCompose(0);}};window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);},[board]);
   const positions = useRef(new Map<string,{top:number;column:Element;index:number}>());
   const motions = useRef(new Map<string,Animation>());
   const columnsRef = useRef<HTMLDivElement>(null);
@@ -356,8 +375,8 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
 
   return <>
     <div className="board-heading"><div><a href="#" className="muted back-link"><svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg> Все доски</a><h1>{board.own ? <button className="title-edit" onClick={()=>setRename(!rename)} title="Переименовать доску">{board.title} <svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20H4v-8L15 1l8 8-11 11ZM12 4l8 8"/></svg></button> : board.title}</h1>{rename && board.own && <Form label="Сохранить" onSave={async data=>{await change({type:'settings',title:data.title});setRename(false);}}><input aria-label="Название доски" name="title" defaultValue={board.title} required maxLength={100}/><button type="button" onClick={()=>setRename(false)}>Отмена</button></Form>}</div>
-      <div className="tools"><span className="status" data-live={live}>{live?'В сети':'Переподключение'}</span>
-      {board.own && <button className="primary" onClick={()=>setSettings(true)}>Настройки доски</button>}</div>
+      <div className="tools studio-board-tools"><button type="button" title="Режим фокусировки" aria-label={focus?"Выйти из режима фокусировки":"Режим фокусировки"} aria-pressed={focus} onClick={()=>setFocus(v=>!v)}><StudioIcon name="focus"/></button><button type="button" title="Плотность карточек" aria-label="Комфортная плотность карточек" aria-pressed={density==="comfortable"} onClick={()=>setDensity(v=>v==="compact"?"comfortable":"compact")}><StudioIcon name="density"/></button><span className="status" data-live={live}>{live?'В сети':'Переподключение'}</span>
+      {board.own && <button className="studio-settings" onClick={()=>setSettings(true)}><StudioIcon name="settings"/> Настройки доски</button>}</div>
     </div>
     {board.own && <dialog ref={drawer} className="settings-drawer" aria-labelledby="settings-title" onClose={()=>setSettings(false)} onClick={e=>{if(e.target===e.currentTarget)setSettings(false);}}><div className="drawer-body"><header className="drawer-header"><h2 id="settings-title">Настройки доски</h2><button autoFocus onClick={()=>setSettings(false)} aria-label="Закрыть настройки">×</button></header>
     {err && <p className="error" role="alert">{err}</p>}
@@ -402,13 +421,13 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
       </Form>
     </section>
     </div></dialog>}
-    <section className="panel meeting">
-      {board.enabledStages.length>0 && <div><h2>Этап встречи</h2><div className="stages">
+    <section className="panel meeting studio-meeting">
+      {board.enabledStages.length>0 && <div><h2>Этап встречи</h2><div className="stages studio-stages">
         {Object.entries(stages).filter(([key])=>board.enabledStages.includes(key as Stage)).map(([key,title])=><button type="button" className={board.stage===key?'selected':''} key={key}
           aria-pressed={board.stage===key} disabled={!board.own || board.stage===key}
           onClick={()=>act(()=>change({type:'stage',stage:key}))}>{title}</button>)}
       </div></div>}
-      <div className="timer"><span>Таймер</span><strong>{formatted}</strong>
+      <div className="timer" data-running={running} data-paused={paused}><span>Таймер</span><strong>{formatted}</strong>
         {board.own && <button type="button" aria-pressed={board.timerSound} disabled={board.stage==='done'} onClick={()=>act(async()=>{if(!board.timerSound) void sound.unlock().catch(()=>{}); await change({type:'timerSound',enabled:!board.timerSound});})}>{board.timerSound?'🔔 Звук всем':'🔕 Звук всем'}</button>}
         {!board.own && board.timerSound && <span className="muted">🔔 Звук включён ведущим</span>}
         {board.timerSound && !sound.enabled && <button type="button" onClick={()=>act(sound.unlock)}>Разрешить звук</button>}
@@ -452,7 +471,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
           </Form>}
         </section></details> : <h2>{title}<span>{cards.length}</span></h2>}
             {(board.enabledStages.length===0 || board.stage==='collect') && <div className="card-compose">{compose!==column&&<button className="compose-toggle" type="button" aria-label={'Добавить карточку: '+title} aria-expanded={false} onClick={()=>setCompose(column)}>+</button>}{compose===column&&<Form compact label="Добавить карточку" onSave={async data=>{await change({type:'cardAdd',column,text:data.text});setCompose(null);}}> 
-              <textarea name="text" aria-label={'Карточка: '+title} placeholder="Запишите мысль…" required maxLength={2000}/>
+              <textarea autoFocus name="text" aria-label={'Карточка: '+title} placeholder="Запишите мысль…" required maxLength={2000}/>
               <button type="button" className="compose-cancel" title="Отмена" aria-label="Отмена" onClick={()=>setCompose(null)}>×</button>
             </Form>}</div>}
             {cards.map(card=><div key={card.id} className="card-drag-wrap" onDragEnd={()=>{setDrag(null);setDropTarget(null);}}><CardView {...{card,board,change,act}} onDragCard={e=>{e.dataTransfer.setData('text/plain','retrospace-card');e.dataTransfer.effectAllowed='move';setDrag({kind:'card',id:card.id,column,version:board.columnVersion});}}/></div>)}
