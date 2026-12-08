@@ -188,7 +188,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       break;
     case 'timerTone':
       facilitator();
-      demand(['chime','soft','bell'].includes(input.tone));
+      demand(['chime','soft','bell','loud'].includes(input.tone));
       b.timerTone = input.tone;
       label = 'Изменён сигнал таймера';
       break;

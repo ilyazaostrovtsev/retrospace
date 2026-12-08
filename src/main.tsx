@@ -8,6 +8,7 @@ const stages = { collect:'Сбор', discuss:'Обсуждение', vote:'Го�
 const reactionOptions = ['👍','💜','🎉','🌚','😂','🔥','❤️','👏','🤔','😢','😡','👎','🚀','👀','💯','🙌'];
 const accents = { violet:'Фиолетовый', green:'Зелёный', blue:'Синий', amber:'Янтарный', rose:'Розовый' };
 type Stage = keyof typeof stages;
+type TimerTone = 'chime'|'soft'|'bell'|'loud';
 type User = { id:string; name:string };
 type Summary = { id:string; title:string; stage:Stage; own:boolean };
 type Card = {
@@ -16,7 +17,7 @@ type Card = {
   reactions:{emoji:string; count:number; mine:boolean}[];
 };
 type Board = Summary & {
-  defaultEmoji:string; boardTheme:string|null; timerTone:'chime'|'soft'|'bell'; timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
+  defaultEmoji:string; boardTheme:string|null; timerTone:TimerTone; timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
   online?:{id:string;name:string;self?:boolean}[]; now:number; budget:number; votesUsed:number; revision:number;
   accents:(keyof typeof accents)[]; publicKey:string|null; columnVersion:number;
   actions:{id:string; text:string; responsible:string; done:boolean}[];
@@ -201,7 +202,7 @@ function Dashboard() {
 }
 
 type Change = (data:object)=>Promise<Board>;
-function useTimerSound(deadline:number|null, now:number, shared:boolean, tone:'chime'|'soft'|'bell') {
+function useTimerSound(deadline:number|null, now:number, shared:boolean, tone:TimerTone) {
   const context = useRef<AudioContext|null>(null);
   const armed = useRef<number|null>(null);
   const played = useRef<number|null>(null);
@@ -214,17 +215,20 @@ function useTimerSound(deadline:number|null, now:number, shared:boolean, tone:'c
     const audio=context.current;
     if (!audio || audio.state!=='running' || armed.current!==deadline || played.current===deadline) return;
     played.current=deadline;
-    for (const [index,frequency] of (tone==='soft'?[440,550]:tone==='bell'?[1046,784,1046]:[660,880,1100]).entries()) {
-      const tone=audio.createOscillator();
+    const loud = tone==='loud';
+    const frequencies = { soft:[440,550], bell:[1046,784,1046], chime:[660,880,1100], loud:[880,1175,880,1175] };
+    for (const [index,frequency] of (frequencies[tone] ?? frequencies.chime).entries()) {
+      const oscillator=audio.createOscillator();
       const level=audio.createGain();
       const start=audio.currentTime+index*0.19;
-      tone.frequency.value=frequency;
+      oscillator.frequency.value=frequency;
+      oscillator.type=loud?'triangle':'sine';
       level.gain.setValueAtTime(0.001,start);
-      level.gain.exponentialRampToValueAtTime(0.12,start+0.02);
+      level.gain.exponentialRampToValueAtTime(loud?0.34:0.12,start+0.02);
       level.gain.exponentialRampToValueAtTime(0.001,start+0.16);
-      tone.connect(level).connect(audio.destination);
-      tone.start(start);
-      tone.stop(start+0.17);
+      oscillator.connect(level).connect(audio.destination);
+      oscillator.start(start);
+      oscillator.stop(start+0.17);
     }
   },[deadline,now,enabled,shared,tone]);
 
@@ -445,7 +449,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     <section className="panel controls"><h2>Оформление доски</h2><p className="muted">Общая тема применяется у всех участников.</p><button type="button" aria-pressed={!board.boardTheme} onClick={()=>act(()=>change({type:'boardTheme',theme:null}))}>Личные темы участников</button><div className="theme-grid board-theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={board.boardTheme===id} onClick={()=>act(()=>change({type:'boardTheme',theme:id}))}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{name}</strong>{board.boardTheme===id&&<span>✓</span>}</div><small>{desc}</small></button>)}</div></section>
     {board.isOwner && <section className="panel controls"><h2>Ведущие доски</h2><p className="muted">Пригласите коллегу обычной ссылкой. После регистрации или входа и присоединения назначьте его ведущим здесь. Права можно отозвать.</p><div className="facilitator-list">{board.members.map(m=><div className="facilitator-row" key={m.id}><span className="facilitator-avatar" aria-hidden="true">{m.name.trim().slice(0,1).toUpperCase()}</span><div className="facilitator-info"><strong>{m.name}</strong><small>{m.facilitator?'Ведущий':'Участник'}</small></div><button type="button" className="facilitator-switch" role="switch" aria-label={'Права ведущего: '+m.name} aria-checked={m.facilitator} onClick={()=>act(()=>change({type:'facilitator',id:m.id,enabled:!m.facilitator}))}><span/></button></div>)}</div></section>}
     <section className="panel controls"><h2>Реакции карточек</h2><p className="muted">Основная реакция отображается у всех участников. Остальные доступны через три точки.</p><div className="emoji-grid">{reactionOptions.map(emoji=><button key={emoji} type="button" aria-label={'Основная реакция '+emoji} aria-pressed={(board.defaultEmoji??'👍')===emoji} onClick={()=>act(()=>change({type:'defaultEmoji',emoji}))}>{emoji}</button>)}</div></section>
-    <section className="panel controls"><h2>Сигнал таймера</h2><label>Мелодия<select value={board.timerTone} disabled={board.stage==='done'} onChange={e=>act(()=>change({type:'timerTone',tone:e.target.value}))}><option value="chime">Три ноты</option><option value="soft">Мягкий сигнал</option><option value="bell">Колокольчик</option></select></label></section>
+    <section className="panel controls"><h2>Сигнал таймера</h2><label>Мелодия<select value={board.timerTone} disabled={board.stage==='done'} onChange={e=>act(()=>change({type:'timerTone',tone:e.target.value}))}><option value="chime">Три ноты</option><option value="soft">Мягкий сигнал</option><option value="bell">Колокольчик</option><option value="loud">Громкий сигнал</option></select></label></section>
     <section className="panel controls"><h2>Этапы встречи</h2>
       <Form key={board.enabledStages.join(',')} label="Сохранить этапы" onSave={data=>change({type:'stageConfig',enabledStages:Object.keys(stages).filter(key=>Boolean(data[key]))})}>
         <p className="muted">Снимите все отметки для свободного режима без этапов.</p>
