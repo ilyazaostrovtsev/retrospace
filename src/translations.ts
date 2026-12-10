@@ -194,7 +194,6 @@ export const english: Readonly<Record<string, string>> = {
   "🔔 Звук включён ведущим": "🔔 Timer sound enabled by the facilitator",
   "🔔 Звук всем": "🔔 Sound for everyone",
   "🔕 Звук всем": "🔕 Sound for everyone",
-  "Язык интерфейса": "Interface language",
   "Отпустите для объединения": "Drop to merge",
   "Произошла ошибка": "Something went wrong",
   "RetroSpace — ретроспективы команды": "RetroSpace — Team retrospectives",
