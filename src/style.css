@@ -340,7 +340,7 @@ body { min-height:100dvh; background:radial-gradient(ellipse at 12% 0%,var(--was
 .workspace .column-settings .compact-edit-form fieldset { display:grid; gap:5px; grid-template-columns:minmax(0,1fr) 28px; align-items:end }
 .workspace .column-settings .compact-edit-form label { grid-column:1; margin:0; min-width:0; font-size:.72rem }
 .workspace .column-settings .compact-edit-form input,.workspace .column-settings .compact-edit-form select { min-width:0; width:100%; padding:5px; font-size:.78rem; margin:2px 0 0 }
-.workspace .column-settings .compact-edit-form button[aria-label="Удалить колонку"] { background:transparent; color:var(--danger); border-color:var(--line) }
+.workspace .column-settings .compact-edit-form button:has(.column-remove-icon) { background:transparent; color:var(--danger); border-color:var(--line) }
 .workspace .compose-toggle { width:100%; min-height:28px; padding:2px; background:color-mix(in srgb,var(--accent) 12%,transparent); border:0; border-radius:5px }
 .workspace .card-compose .compact-edit-form fieldset { display:grid; gap:4px }
 .workspace .card-compose textarea { min-height:48px; font-size:.8rem }

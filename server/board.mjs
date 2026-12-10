@@ -5,6 +5,11 @@ export const templates = {
   stop: { label: 'Начать · Прекратить · Продолжить', columns: ['Начать', 'Прекратить', 'Продолжить'] },
   four: { label: '4L', columns: ['Понравилось', 'Научились', 'Не хватило', 'Хотелось бы'] }
 };
+const englishTemplateColumns = {
+  classic: ['What went well', 'What got in the way', 'What to try'],
+  stop: ['Start', 'Stop', 'Continue'],
+  four: ['Liked', 'Learned', 'Lacked', 'Longed for']
+};
 const stages = ['collect', 'discuss', 'vote', 'actions', 'done'];
 const emoji = ['👍', '💜', '🎉', '🌚', '😂', '🔥', '❤️', '👏', '🤔', '😢', '😡', '👎', '🚀', '👀', '💯', '🙌'];
 const accents = ['violet', 'green', 'blue', 'amber', 'rose'];
@@ -20,7 +25,7 @@ export function createBoard(input) {
   demand(input.template === 'custom' || Object.hasOwn(templates, input.template), 'Выберите шаблон');
   if(input.template === 'custom') demand(Array.isArray(input.columns) && input.columns.length >= 1 && input.columns.length <= 12, 'От 1 до 12 колонок');
   return {
-    title: string(input.title, 100), columns: input.template === 'custom' ? input.columns.map(c=>string(c,60)) : [...templates[input.template].columns],
+    title: string(input.title, 100), columns: input.template === 'custom' ? input.columns.map(c=>string(c,60)) : [...(input.locale === 'en' ? englishTemplateColumns[input.template] : templates[input.template].columns)],
     cards: [], actions: [], history: [], stage: 'collect', hidden: true, anonymous: false,
     deadline: null, budget: 5, revision: 0
   };

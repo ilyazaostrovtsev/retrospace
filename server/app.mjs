@@ -64,7 +64,7 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     const names = new Map(namesByBoard.all(row.id).map(u => [u.id, u.name]));
     const state = snapshot(row, user, names);
     const online = [...new Set([...sockets].filter(p=>p.board===row.id && p.ws.readyState===1 && canListen(p)).map(p=>p.user))];
-    return {...state,online:online.map((id,index)=>({id:state.anonymous?String(index):id,name:state.anonymous?'Участник':names.get(id)??'Гость',self:id===user}))};
+    return {...state,online:online.map((id,index)=>({id:state.anonymous?String(index):id,name:state.anonymous?'Участник':names.get(id)??'Гость',self:id===user,...(!state.anonymous && !names.has(id) ? {guest:true} : {})}))};
   };
   const payload = (request) => {
     if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) throw fail(400, 'Ожидаются данные формы');

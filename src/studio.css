@@ -116,12 +116,13 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .card-group-tools select { width:100%;min-width:0; }
 .workspace .card-group-button { display:grid;place-items:center;flex:none;width:30px;height:30px;padding:0;color:var(--accent); }
 .workspace .card-group-button[aria-expanded=true] { background:var(--soft);border-color:var(--accent); }
+.workspace .card-drag-wrap[data-merge-target=true] { position:relative; }
 .workspace .card-drag-wrap[data-merge-target=true] .card {
   outline:2px solid var(--accent);
   outline-offset:-2px;
 }
-.workspace .card-drag-wrap[data-merge-target=true] .card::after {
-  content:"Отпустите для объединения";
+.workspace .card-drag-wrap[data-merge-target=true]::after {
+  content:attr(data-merge-hint);
   position:absolute;
   inset:auto 8px 8px;
   padding:4px 8px;
@@ -135,3 +136,14 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 @media (pointer:coarse) {
   .workspace .card-group-button { width:44px;height:44px; }
 }
+
+.board-heading-title { min-width:0;max-width:100%; }
+.board-title-form { margin:6px 0; }
+.board-title-form fieldset { display:flex;align-items:center;gap:4px; }
+.board-title-form input { width:min(24ch, 100%);min-width:0;padding:5px 8px;font-size:clamp(16px,2.4vw,25px);font-weight:650; }
+.board-title-form button { display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0; }
+@media (pointer:coarse) {
+  .board-title-form button { width:44px;height:44px; }
+}
+
+.locale-select { font-size:12px;padding:4px 6px;max-width:100%; }
