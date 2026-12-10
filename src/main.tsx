@@ -615,11 +615,18 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
     onPointerDown={e=>{dragBlocked.current=e.target instanceof Element&&!!e.target.closest('button,input,textarea,select,a,dialog,summary,label,[contenteditable]');}}
     onDragStart={e=>{if(!draggableCard||dragBlocked.current){e.preventDefault();return;}onDragCard(e);}}> 
     {!editing && <div className="card-heading"><p className="card-body">{card.text}</p>
-      {canMerge && <button className="card-merge-button" type="button" aria-label="Объединить карточки"
+      {canMerge && <button className="card-group-button" type="button" aria-label="Объединить карточки"
         title="Объединить карточки" aria-expanded={merging} onClick={()=>setMerging(value=>!value)}>
         <svg className="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M4 5h3a5 5 0 0 1 4 2l3 4a3 3 0 0 0 2.4 1H20M4 19h3a5 5 0 0 0 4-2l3-4m3-4 3 3-3 3"/>
+        </svg>
+      </button>}
+      {canGroup && !!card.merged?.length && <button className="card-group-button" type="button"
+        aria-label="Разъединить" title="Разъединить карточки" onClick={()=>act(()=>update('cardSplit'))}>
+        <svg className="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 12h3a5 5 0 0 0 4-2l3-3a4 4 0 0 1 3-2h3M7 12a5 5 0 0 1 4 2l3 3a4 4 0 0 0 3 2h3M17 2l3 3-3 3m0 8 3 3-3 3"/>
         </svg>
       </button>}
       {canEdit && <button className="pencil" type="button" aria-label="Редактировать карточку" title="Редактировать карточку"
@@ -630,9 +637,8 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
       <p className="card-body">{part.text}</p>
       <p className="muted byline">{part.author||'Анонимно'}</p>
     </div>)}
-    {canGroup && !editing && ((canMerge && merging) || !!card.merged?.length) && <div className="card-group-tools">
-      {!!card.merged?.length && <button type="button" onClick={()=>act(()=>update('cardSplit'))}>Разъединить</button>}
-      {merging && canMerge && <Form label="Подтвердить" onSave={async data=>{
+    {!editing && merging && canMerge && <div className="card-group-tools">
+      <Form label="Подтвердить" onSave={async data=>{
         await update('cardMerge',{source:data.source});
         setMerging(false);
       }}>
@@ -642,7 +648,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
             {board.columns[other.column]} · {other.text.slice(0,100)}
           </option>)}
         </select></label>
-      </Form>}
+      </Form>
     </div>}
     {!board.hidden && <div className="reactions">
       {card.reactions.filter(r=>r.emoji===(board.defaultEmoji??'👍')).map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}

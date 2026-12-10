@@ -111,8 +111,8 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .card-group-tools button { font-size:12px;padding:4px 8px; }
 .card-group-tools form { flex-basis:100%;min-width:0; }
 .card-group-tools select { width:100%;min-width:0; }
-.workspace .card-merge-button { display:grid;place-items:center;flex:none;width:30px;height:30px;padding:0;color:var(--accent); }
-.workspace .card-merge-button[aria-expanded=true] { background:var(--soft);border-color:var(--accent); }
+.workspace .card-group-button { display:grid;place-items:center;flex:none;width:30px;height:30px;padding:0;color:var(--accent); }
+.workspace .card-group-button[aria-expanded=true] { background:var(--soft);border-color:var(--accent); }
 .workspace .card-drag-wrap[data-merge-target=true] .card {
   outline:2px solid var(--accent);
   outline-offset:-2px;
@@ -130,5 +130,5 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
   pointer-events:none;
 }
 @media (pointer:coarse) {
-  .workspace .card-merge-button { width:44px;height:44px; }
+  .workspace .card-group-button { width:44px;height:44px; }
 }
