@@ -59,7 +59,41 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .workspace .board-sort { margin-bottom:10px; }
 .workspace .columns { gap:var(--studio-gap); }
 .workspace .column[data-accent] { border-radius:7px;padding:10px; border:1px solid color-mix(in srgb,var(--column-accent,var(--accent)) 25%,var(--line));border-top:3px solid var(--column-accent,var(--accent));background:linear-gradient(155deg,color-mix(in srgb,var(--column-accent,var(--accent)) 20%,var(--soft)),var(--soft) 90%); }
-.workspace .column h2,.workspace .inline-column>summary { font-size:13px;font-weight:600;padding:6px 2px; }
+.workspace .column-header { display:flex;align-items:flex-start;gap:4px;min-width:0;margin-bottom:6px; }
+.workspace .column-header .column-grip { flex:0 0 24px;height:32px; }
+.workspace .column-header .inline-column { flex:1;min-width:0;margin:0; }
+.workspace .column-header h2,.workspace .column-header summary {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  height:32px;
+  padding:0 2px;
+  margin:0;
+  font-size:13px;
+  font-weight:600;
+}
+.workspace .column-header h2 { flex:1; }
+.workspace .column-header .column-title {
+  flex:1;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font:inherit;
+  color:inherit;
+}
+.workspace .column-header .column-meta {
+  display:inline-flex;
+  align-items:center;
+  flex:none;
+  gap:4px;
+  color:var(--muted);
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+}
+.workspace .column-header .column-meta svg { flex:none; }
+.workspace .compose-toggle { display:grid;place-items:center; }
 .workspace .compose-toggle { border:1px dashed color-mix(in srgb,var(--column-accent,var(--accent)) 45%,var(--line));background:transparent;min-height:32px; }
 .workspace .card { position:relative;border:1px solid color-mix(in srgb,var(--column-accent,var(--accent)) 19%,var(--line));border-left:2px solid var(--column-accent,var(--accent));border-radius:6px;padding:8px 10px;box-shadow:none;margin-bottom:8px;background:linear-gradient(145deg,color-mix(in srgb,var(--column-accent,var(--accent)) 5%,var(--surface)),var(--surface) 70%); }
 .workspace .card p.card-body { font-size:13px;line-height:1.5; }

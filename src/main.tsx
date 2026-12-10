@@ -548,8 +548,9 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
                 ? {type:'columnMove',column:drag.column,destination:column,columnVersion:drag.version}
                 : {type:'cardMove',id:drag.id,column,columnVersion:drag.version}));
             }}>
+            <div className="column-header">
             {board.own&&board.stage!=='done'&&<span className="column-grip" draggable title={t("Перетащить колонку")} aria-label={t("Перетащить колонку")} onDragStart={e=>{e.dataTransfer.setData('text/plain','retrospace-column');e.dataTransfer.effectAllowed='move';setDrag({kind:'column',column,version:board.columnVersion});}} onDragEnd={endDrag}>⠿</span>}
-            {board.own && board.stage!=='done' ? <details className="inline-column"><summary><span>{title}</span><span>{cards.length} · <svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20H4v-8L15 1l8 8-11 11ZM12 4l8 8"/></svg></span></summary><section className="column-settings">
+            {board.own && board.stage!=='done' ? <details className="inline-column"><summary><span className="column-title" title={title}>{title}</span><span className="column-meta">{cards.length}<svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20H4v-8L15 1l8 8-11 11ZM12 4l8 8"/></svg></span></summary><section className="column-settings">
           <div className="column-order"><span className="muted">{t("Позиция") +" "}{column+1}</span><button disabled={column===0} title={t("Переместить влево")} aria-label={t("Переместить влево:")+" "+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column-1}))}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button><button disabled={column===board.columns.length-1} title={t("Переместить вправо")} aria-label={t("Переместить вправо:")+" "+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column+1}))}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button></div>
           <Form compact label={t("Сохранить колонку")} onSave={data=>change({...data,type:'columnEdit',column})}>
             <label>{t("Название")}<input name="name" defaultValue={title} required maxLength={60}/></label>
@@ -564,7 +565,8 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
               {board.columns.map((name,i)=>i===column?null:<option key={i} value={i}>{name}</option>)}
             </select></label>
           </Form>}
-        </section></details> : <h2>{title}<span>{cards.length}</span></h2>}
+        </section></details> : <h2><span className="column-title" title={title}>{title}</span><span className="column-meta">{cards.length}</span></h2>}
+            </div>
             {(board.enabledStages.length===0 || board.stage==='collect') && <div className="card-compose">{compose!==column&&<button className="compose-toggle" type="button" aria-label={t("Добавить карточку:")+" "+title} aria-expanded={false} onClick={()=>setCompose(column)}>+</button>}{compose===column&&<Form compact label={t("Добавить карточку")} onSave={async data=>{await change({type:'cardAdd',column,text:data.text});setCompose(null);}}>
               <textarea autoFocus name="text" aria-label={t("Карточка:")+" "+title} placeholder={t("Запишите мысль…")} required maxLength={2000}/>
               <button type="button" className="compose-cancel" title={t("Отмена")} aria-label={t("Отмена")} onClick={()=>setCompose(null)}>×</button>

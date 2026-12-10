@@ -331,7 +331,7 @@ body { min-height:100dvh; background:radial-gradient(ellipse at 12% 0%,var(--was
 @media(max-width:420px) { .theme-dialog-body { padding:12px } .theme-grid { gap:6px } .theme-choice { padding:5px } }
 
 .workspace .column { position:relative }
-.workspace .column-grip { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; cursor:grab; color:var(--muted); float:left; margin-right:4px; user-select:none }
+.workspace .column-grip { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; cursor:grab; color:var(--muted); user-select:none }
 .workspace .column-grip:active { cursor:grabbing }
 .workspace .column[data-drop=true] { outline:2px dashed var(--accent); outline-offset:-2px }
 .workspace .column-settings { padding:8px; border-radius:6px; font-size:.78rem; clear:both }
