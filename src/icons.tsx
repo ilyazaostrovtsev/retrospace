@@ -16,6 +16,7 @@ const paths = {
   up: 'M12 20V4m-6 6 6-6 6 6',
   open: 'M7 17 17 7M7 7h10v10',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  moreVertical: 'M12 5h.01M12 12h.01M12 19h.01',
   plus: 'M5 12h14M12 5v14',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   merge: 'M4 5h3a5 5 0 0 1 4 2l2 3a5 5 0 0 0 4 2h3M4 19h3a5 5 0 0 0 4-2l2-3a5 5 0 0 1 4-2m-1-4 4 4-4 4',

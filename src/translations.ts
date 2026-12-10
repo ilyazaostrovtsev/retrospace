@@ -31,6 +31,7 @@ export const english: Readonly<Record<string, string>> = {
   "Гостевой вход": "Guest access",
   "Громкий сигнал": "Loud alert",
   "Действие": "Action",
+  "Действия карточки": "Card actions",
   "Действия доски": "Board actions",
   "Добавить": "Add",
   "Добавить договорённость": "Add action item",

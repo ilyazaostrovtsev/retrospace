@@ -656,6 +656,36 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
   const [merging,setMerging] = useState(false);
   const canGroup = canGroupCards(board);
   const canMerge = canGroup && board.cards.length>1;
+  const canSplit = canGroup && !!card.merged?.length;
+  const actionsId = useId();
+  const actionsButton = useRef<HTMLButtonElement>(null);
+  const actionsPopover = useRef<HTMLDivElement>(null);
+  const [actionsOpen,setActionsOpen] = useState(false);
+  useLayoutEffect(()=>{
+    const button = actionsButton.current;
+    const popover = actionsPopover.current;
+    if(!actionsOpen || !button || !popover)return;
+    const place = () => {
+      const anchor = button.getBoundingClientRect();
+      const {width,height} = popover.getBoundingClientRect();
+      const gap = 4;
+      const below = anchor.bottom + gap;
+      const top = below + height <= window.innerHeight - 8 ? below : anchor.top - height - gap;
+      popover.style.left = Math.max(8,Math.min(anchor.right - width,window.innerWidth - width - 8))+'px';
+      popover.style.top = Math.max(8,Math.min(top,window.innerHeight - height - 8))+'px';
+    };
+    place();
+    window.addEventListener('resize',place);
+    window.addEventListener('scroll',place,true);
+    return ()=>{
+      window.removeEventListener('resize',place);
+      window.removeEventListener('scroll',place,true);
+    };
+  },[actionsOpen,canMerge,canSplit]);
+  const runAction = (action:()=>void) => {
+    actionsPopover.current?.hidePopover();
+    action();
+  };
   const reactionDialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{if(board.hidden || board.stage==='done') reactionDialog.current?.close();},[board.hidden,board.stage]);
   const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
@@ -663,18 +693,27 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
   const dragBlocked=useRef(false);
   return <article className="card" data-card-id={card.id} draggable={draggableCard}
     onPointerDown={e=>{dragBlocked.current=e.target instanceof Element&&!!e.target.closest('button,input,textarea,select,a,dialog,summary,label,[contenteditable]');}}
-    onDragStart={e=>{if(!draggableCard||dragBlocked.current){e.preventDefault();return;}onDragCard(e);}}> 
+    onDragStart={e=>{if(!draggableCard||dragBlocked.current){e.preventDefault();return;}actionsPopover.current?.hidePopover();onDragCard(e);}}>
     {!editing && <div className="card-heading"><p className="card-body">{card.text}</p>
-      {canMerge && <button className="card-group-button" type="button" aria-label={t("Объединить карточки")}
-        title={t("Объединить карточки")} aria-expanded={merging} onClick={()=>setMerging(value=>!value)}>
-        <StudioIcon name="merge"/>
-      </button>}
-      {canGroup && !!card.merged?.length && <button className="card-group-button" type="button"
-        aria-label={t("Разъединить")} title={t("Разъединить карточки")} onClick={()=>act(()=>update('cardSplit'))}>
-        <StudioIcon name="split"/>
-      </button>}
-      {canEdit && <button className="card-group-button" type="button" aria-label={t("Редактировать карточку")} title={t("Редактировать карточку")}
-        aria-expanded={editing} onClick={()=>setEditing(!editing)}><StudioIcon name="edit"/></button>}
+      {(canEdit || canMerge || canSplit) && <>
+        <button ref={actionsButton} className="card-actions-trigger" type="button" popoverTarget={actionsId}
+          aria-label={t("Действия карточки")} title={t("Действия карточки")}>
+          <StudioIcon name="moreVertical"/>
+        </button>
+        <div ref={actionsPopover} id={actionsId} className="card-actions-popover" popover="auto"
+          role="group" aria-label={t("Действия карточки")}
+          onToggle={event=>setActionsOpen(event.currentTarget.matches(':popover-open'))}>
+          {canEdit && <button type="button" onClick={()=>runAction(()=>{setMerging(false);setEditing(true);})}>
+            <StudioIcon name="edit"/>{t("Редактировать карточку")}
+          </button>}
+          {canMerge && <button type="button" onClick={()=>runAction(()=>setMerging(true))}>
+            <StudioIcon name="merge"/>{t("Объединить карточки")}
+          </button>}
+          {canSplit && <button type="button" onClick={()=>runAction(()=>act(()=>update('cardSplit')))}>
+            <StudioIcon name="split"/>{t("Разъединить карточки")}
+          </button>}
+        </div>
+      </>}
     </div>}
     <p className="muted byline">{card.author||t("Анонимно")}{card.mine?" "+t("· Ваша карточка"):''}</p>
     {card.merged?.map(part=><div className="card-merged-part" key={part.id}>
@@ -686,18 +725,19 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
         await update('cardMerge',{source:data.source});
         setMerging(false);
       }}>
-        <label>{t("Карточка для объединения")}<select name="source" required defaultValue="">
+        <label>{t("Карточка для объединения")}<select autoFocus name="source" required defaultValue="">
           <option value="" disabled>{t("Выберите карточку")}</option>
           {board.cards.filter(other=>other.id!==card.id).map(other=><option key={other.id} value={other.id}>
             {board.columns[other.column]} · {other.text.slice(0,100)}
           </option>)}
         </select></label>
+        <button type="button" onClick={()=>{setMerging(false);actionsButton.current?.focus();}}>{t("Отмена")}</button>
       </Form>
     </div>}
     {!board.hidden && <div className="reactions">
       {card.reactions.filter(r=>r.emoji===(board.defaultEmoji??'👍')).map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}
         onClick={()=>act(()=>update('reaction',{emoji:r.emoji}))}>{r.emoji} {r.count}</button>)}
-      {<><button type="button" aria-label={t("Другие реакции")} aria-haspopup="dialog" title={t("Другие реакции")} onClick={e=>{
+      {<><button className="more-reactions-button" type="button" aria-label={t("Другие реакции")} aria-haspopup="dialog" title={t("Другие реакции")} onClick={e=>{
         const dialog=reactionDialog.current;
         if(!dialog || dialog.open)return;
         const anchor=e.currentTarget.getBoundingClientRect();
@@ -707,7 +747,6 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
           const rect=dialog.getBoundingClientRect();
           dialog.style.setProperty('--emoji-x',Math.max(8,Math.min(anchor.left,window.innerWidth-rect.width-8))+'px');
           dialog.style.setProperty('--emoji-y',Math.max(8,Math.min(anchor.bottom+6+rect.height<=window.innerHeight-8?anchor.bottom+6:anchor.top-rect.height-6,window.innerHeight-rect.height-8))+'px');
-          dialog.classList.add('emoji-anchored');
         }
       }}><StudioIcon name="more"/></button><dialog ref={reactionDialog} className="emoji-popup" onClose={e=>e.currentTarget.classList.remove("emoji-anchored")} aria-label={t("Выберите реакцию")} onClick={e=>{if(e.target===e.currentTarget)reactionDialog.current?.close();}}><div className="emoji-popup-body"><header><strong>{t("Реакции")}</strong><button type="button" aria-label={t("Закрыть")} onClick={()=>reactionDialog.current?.close()}><StudioIcon name="close"/></button></header><div className="emoji-grid">{card.reactions.map(r=><button key={r.emoji} type="button" aria-label={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'} onClick={()=>{reactionDialog.current?.close();act(()=>update('reaction',{emoji:r.emoji}));}}>{r.emoji}{r.count>0?` ${r.count}`:''}</button>)}</div></div></dialog></>}
       {(board.enabledStages.length===0 || board.stage==='vote' || card.votes!==null) && <button className="card-icon" type="button" aria-label={card.voted?(card.ownVotes && card.ownVotes>1?t("Снять свои голоса"):t("Снять голос")):t("Голосовать")} title={card.voted?(card.ownVotes && card.ownVotes>1?t("Снять свои голоса"):t("Снять голос")):t("Голосовать")} aria-pressed={card.voted} disabled={!(board.enabledStages.length===0 || board.stage==='vote') || (!card.voted&&board.votesUsed>=board.budget)}
@@ -725,7 +764,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
         await update('cardEdit',{text:data.text,column:Number(data.column)});
         setEditing(false);
       }}>
-        <textarea name="text" aria-label={t("Текст карточки")} defaultValue={card.text} required maxLength={2000}/>
+        <textarea autoFocus name="text" aria-label={t("Текст карточки")} defaultValue={card.text} required maxLength={2000}/>
         <select name="column" aria-label={t("Колонка")} defaultValue={card.column}>{board.columns.map((title,i)=><option key={i} value={i}>{title}</option>)}</select>
         <div className="edit-tools"><button type="button" title={t("Отмена")} aria-label={t("Отмена")} onClick={()=>setEditing(false)}><StudioIcon name="close"/></button><button type="button" className="danger" title={t("Удалить карточку")} aria-label={t("Удалить карточку")} onClick={()=>{if(confirm(card.merged?.length?t("Удалить все карточки в группе?"):t("Удалить карточку?")))act(()=>update("cardRemove"));}}><StudioIcon name="trash"/></button></div>
       </Form>
