@@ -90,7 +90,6 @@ button.selected,button[aria-pressed=true]:not(.primary) { border-color: var(--ac
 .column-settings { padding: .65rem; border: 1px solid var(--line); border-radius: .65rem }
 .card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem }
 .card-heading .card-body { min-width: 0 }
-.pencil { flex: 0 0 auto; padding: 0; width: 2rem; height: 2rem; font-size: 1.15rem }
 .card-edit { margin-top: .65rem }
 .column .card { margin-bottom: .6rem }
 .card-body,.comment p { white-space: pre-wrap }
@@ -183,7 +182,6 @@ button { font-weight:550; padding:.45rem .7rem }
 .workspace .card { padding:.45rem .5rem; border-radius:4px; margin-bottom:.35rem; border-left:2px solid var(--column-accent,var(--line)) }
 .workspace .card p { margin:.1rem 0 .3rem; font-size:.82rem }
 .workspace .card .byline { font-size:.7rem }
-.workspace .pencil { width:1.55rem; height:1.55rem; padding:0 }
 .workspace .reactions { gap:.2rem }
 .workspace .reactions button,.workspace .reaction-picker > summary { padding:.15rem .35rem; font-size:.75rem }
 .workspace .card details { margin-top:.25rem; font-size:.75rem }
@@ -200,7 +198,6 @@ button { font-weight:550; padding:.45rem .7rem }
 .workspace .card .card-comments { border-top:1px solid var(--line); margin-top:5px; padding-top:5px }
 .workspace .card .byline { margin:2px 0; font-size:.68rem }
 .workspace .card .card-heading { align-items:flex-start }
-.workspace .card .pencil { border-color:transparent; background:transparent }
 
 .board-sort { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.4rem; flex-wrap:wrap }
 .board-sort label { display:flex; align-items:center; gap:.4rem; font-size:.75rem; margin:0 }
@@ -337,7 +334,6 @@ body { min-height:100dvh; background:radial-gradient(ellipse at 12% 0%,var(--was
 
 .workspace .card .card-heading { justify-content:flex-start; text-align:left }
 .workspace .card .card-heading .card-body { flex:1 1 0; min-width:0; text-align:left; overflow-wrap:anywhere }
-.workspace .card .card-heading .pencil { flex:0 0 auto; margin-left:auto }
 .workspace .card[draggable=true] { cursor:grab }
 .workspace .card[draggable=true]:active { cursor:grabbing }
 .workspace .card[draggable=true] :is(button,input,textarea,select,a,summary,label) { cursor:pointer }
@@ -357,10 +353,8 @@ body { min-height:100dvh; background:radial-gradient(ellipse at 12% 0%,var(--was
 
 .brand-logo,.board-mark { display:block; object-fit:contain; flex:none; background:none; }
 .brand-logo { width:32px; height:32px; }
-.ui-icon { display:inline-block; flex:none; vertical-align:middle; }
 .back-link,.title-edit { display:inline-flex; align-items:center; gap:6px; }
 .title-edit { text-align:left; }
-.pencil { display:inline-grid; place-items:center; }
 .preview-brand { display:inline-flex; align-items:center; gap:3px; }
 .preview-brand img { width:12px; height:12px; }
 

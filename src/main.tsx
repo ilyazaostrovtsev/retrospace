@@ -1,3 +1,4 @@
+import { StudioIcon } from './icons';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { LocaleProvider, useLocale } from './locale';
 import { createRoot } from 'react-dom/client';
@@ -45,7 +46,7 @@ const submit = (ev:FormEvent<HTMLFormElement>) => {
 const route = () => new URLSearchParams(location.hash.slice(1));
 const errorText = (err:unknown) => err instanceof Error ? err.message : 'Произошла ошибка';
 
-function Form({children, label, onSave, reset = false, compact = false, icon = '✓'}:{
+function Form({children, label, onSave, reset = false, compact = false, icon = <StudioIcon name="check"/>}:{
   children?:ReactNode; label:string; onSave:(data:Record<string, FormDataEntryValue>)=>Promise<unknown>; reset?:boolean; compact?:boolean; icon?:ReactNode;
 }) {
   const { t } = useLocale();
@@ -70,10 +71,6 @@ function Form({children, label, onSave, reset = false, compact = false, icon = '
 const themes = [
   ['light','День','Чистый свет'],['dark','Ночь','Мягкий графит'],['sunset','Закат','Тёплая терракота'],['forest','Лес','Природный шалфей'],['ocean','Океан','Глубокая синева'],['twilight','Сумерки','Черника и лаванда'],['sand','Песок','Лён и кофе'],['aurora','Северное сияние','Изумруд и индиго']
 ] as const;
-function StudioIcon({name}:{name:'star'|'grid'|'list'|'search'|'focus'|'density'|'settings'|'check'|'close'|'edit'}) {
-  const paths={star:'m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z',grid:'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',search:'M20 20l-4-4M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',focus:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',density:'M4 6h16M4 12h16M4 18h16',settings:'M4 7h16M4 17h16M9 4v6m6 4v6',check:'m5 12 4 4L19 6',close:'m6 6 12 12M18 6 6 18',edit:'M12 20H4v-8L15 1l8 8-11 11ZM12 4l8 8'};
-  return <svg className="studio-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>;
-}
 function App() {
   const { locale, setLocale, t } = useLocale();
   const nextLocale = locale==='en'?'ru':'en';
@@ -124,15 +121,15 @@ function App() {
       <a href="#" className="brand"><img className="brand-logo" src="/retrospace.svg" alt="" width="32" height="32"/> RetroSpace</a>
       <div className="tools">
         {user && <span className="user studio-user"><span className="studio-avatar" aria-hidden="true">{user.name.slice(0,1).toUpperCase()}</span>{user.name}</span>}
-        <button className="theme-trigger" onClick={()=>themeDialog.current?.showModal()} aria-label={t("Выбрать тему")} title={t("Оформление")} aria-haspopup="dialog"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 1.4-3.4 1.5 1.5 0 0 1 1.1-2.6H18a3 3 0 0 0 3-3 9 9 0 0 0-9-9Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg></button>
-        <dialog ref={themeDialog} className="theme-dialog" aria-label={t("Оформление")} onClick={e=>{if(e.target===e.currentTarget)themeDialog.current?.close();}}><div className="theme-dialog-body"><header><div><h2>{t("Оформление")}</h2><p className="muted">{t("Выберите настроение рабочего пространства")}</p></div><button type="button" aria-label={t("Закрыть")} onClick={()=>themeDialog.current?.close()}>×</button></header><div className="theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={theme===id} onClick={()=>setTheme(id)}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{t(name)}</strong>{theme===id&&<span aria-hidden="true">✓</span>}</div><small>{t(desc)}</small></button>)}</div><p className="muted theme-note">{t("Личная тема сохраняется в браузере. На доске с общим оформлением действует тема ведущего.")}</p></div></dialog>
+        <button className="theme-trigger" onClick={()=>themeDialog.current?.showModal()} aria-label={t("Выбрать тему")} title={t("Оформление")} aria-haspopup="dialog"><StudioIcon name="palette"/></button>
+        <dialog ref={themeDialog} className="theme-dialog" aria-label={t("Оформление")} onClick={e=>{if(e.target===e.currentTarget)themeDialog.current?.close();}}><div className="theme-dialog-body"><header><div><h2>{t("Оформление")}</h2><p className="muted">{t("Выберите настроение рабочего пространства")}</p></div><button type="button" aria-label={t("Закрыть")} onClick={()=>themeDialog.current?.close()}><StudioIcon name="close"/></button></header><div className="theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={theme===id} onClick={()=>setTheme(id)}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{t(name)}</strong>{theme===id&&<span aria-hidden="true"><StudioIcon name="check"/></span>}</div><small>{t(desc)}</small></button>)}</div><p className="muted theme-note">{t("Личная тема сохраняется в браузере. На доске с общим оформлением действует тема ведущего.")}</p></div></dialog>
         {user && <button onClick={()=>void api('/logout',{}).then(signedOut).catch(err=>setError(errorText(err)))}>{t("Выйти")}</button>}
       </div>
     </div></header>
     <main className={boardId?'workspace':undefined}>
       {error && <p className="error" role="alert">{t(error)}</p>}
       {guest && <section className="auth panel"><h1>{t("Гостевой вход")}</h1>
-        {error ? <a href="#" onClick={()=>setError('')}>{t("← На главную")}</a> : <p>{t("Открываем доску…")}</p>}
+        {error ? <a href="#" onClick={()=>setError('')}><StudioIcon name="left"/>{t("На главную")}</a> : <p>{t("Открываем доску…")}</p>}
       </section>}
       {!guest && user === undefined && !error && <p>{t("Загрузка…")}</p>}
       {!guest && user === null && !boardId && <section className="auth panel">
@@ -160,10 +157,7 @@ function App() {
     </main><footer className="credit">RetroSpace · by I.Z.</footer>
     <button className="locale-toggle" type="button" aria-label={languageLabel} title={languageLabel}
       onClick={()=>setLocale(nextLocale)}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="1.6" aria-hidden="true">
-        <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
-      </svg>
+      <StudioIcon name="globe"/>
       {nextLocale.toUpperCase()}
     </button>
   </>;
@@ -198,20 +192,20 @@ function Dashboard() {
   useEffect(()=>{if(mode&&!modal.current?.open)modal.current?.showModal();else if(!mode&&modal.current?.open)modal.current.close();},[mode]);
   const editTemplate=(t?:typeof custom[number])=>{setTemplateId(t?.id??null);setDraft(t?[...t.columns]:['','']);};
   return <div className="home-workspace">
-    <div className="home-heading"><div><p className="eyebrow">{t("Рабочее пространство / Мои доски")}</p><h1>{t("Ретроспективы")}</h1><p className="muted">{boards?.length??0}{" "+t(locale==='en' && boards?.length===1?"доска":"досок")}</p></div><div className="home-tools"><button onClick={()=>{editTemplate();setMode('templates');}}>{t("Шаблоны")}</button><button className="primary" onClick={()=>setMode('board')}>{t("+ Новая доска")}</button></div></div>
+    <div className="home-heading"><div><p className="eyebrow">{t("Рабочее пространство / Мои доски")}</p><h1>{t("Ретроспективы")}</h1><p className="muted">{boards?.length??0}{" "+t(locale==='en' && boards?.length===1?"доска":"досок")}</p></div><div className="home-tools"><button onClick={()=>{editTemplate();setMode('templates');}}>{t("Шаблоны")}</button><button className="primary" onClick={()=>setMode('board')}><StudioIcon name="plus"/>{t("Новая доска")}</button></div></div>
     {error && <p className="error" role="alert">{t(error)}</p>}
     <div className="studio-dashboard-tools"><label className="studio-search"><StudioIcon name="search"/><input ref={searchRef} value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Найти доску…")} aria-label={t("Поиск досок")}/><kbd>Ctrl K</kbd></label><div className="studio-view-switch"><button type="button" aria-label={t("Сетка")} aria-pressed={view==='grid'} onClick={()=>setView('grid')}><StudioIcon name="grid"/></button><button type="button" aria-label={t("Список")} aria-pressed={view==='list'} onClick={()=>setView('list')}><StudioIcon name="list"/></button></div></div>
     <section className={'home-board-grid studio-view-'+view} aria-label={t("Ваши доски")}>
-      {boards?.filter(b=>b.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).sort((a,b)=>Number(favorites.includes(b.id))-Number(favorites.includes(a.id))).map(b=><article className="home-board" data-stage={b.stage} key={b.id}><div className="home-board-top"><span className="studio-board-mark"><StudioIcon name="grid"/></span><button className="studio-favorite" type="button" aria-label={favorites.includes(b.id)?t("Убрать из избранного"):t("В избранное")} aria-pressed={favorites.includes(b.id)} onClick={()=>setFavorites(old=>old.includes(b.id)?old.filter(x=>x!==b.id):[...old,b.id])}><StudioIcon name="star"/></button>{b.own&&<details className="home-menu"><summary aria-label={t("Действия доски")}>···</summary><div><button onClick={()=>setEditing(editing===b.id?null:b.id)}>{t("Переименовать")}</button><button onClick={()=>{setCopySource(b);setMode("copy");}}>{t("Копировать")}</button><button className="danger" onClick={()=>{if(confirm(t("Удалить доску «{title}»?").replace("{title}",()=>b.title)))void api('/boards/'+b.id,undefined,'DELETE').then(()=>setBoards(old=>old?.filter(x=>x.id!==b.id))).catch(err=>setError(errorText(err)));}}>{t("Удалить")}</button></div></details>}</div><a className="home-board-link" href={'#board='+b.id}><h2>{b.title}</h2><p className="muted">{t(stages[b.stage])} · {b.own?t("Ведущий"):t("Участник")} <span>↗</span></p></a>
+      {boards?.filter(b=>b.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).sort((a,b)=>Number(favorites.includes(b.id))-Number(favorites.includes(a.id))).map(b=><article className="home-board" data-stage={b.stage} key={b.id}><div className="home-board-top"><span className="studio-board-mark"><StudioIcon name="grid"/></span><button className="studio-favorite" type="button" aria-label={favorites.includes(b.id)?t("Убрать из избранного"):t("В избранное")} aria-pressed={favorites.includes(b.id)} onClick={()=>setFavorites(old=>old.includes(b.id)?old.filter(x=>x!==b.id):[...old,b.id])}><StudioIcon name="star"/></button>{b.own&&<details className="home-menu"><summary aria-label={t("Действия доски")}><StudioIcon name="more"/></summary><div><button onClick={()=>setEditing(editing===b.id?null:b.id)}>{t("Переименовать")}</button><button onClick={()=>{setCopySource(b);setMode("copy");}}>{t("Копировать")}</button><button className="danger" onClick={()=>{if(confirm(t("Удалить доску «{title}»?").replace("{title}",()=>b.title)))void api('/boards/'+b.id,undefined,'DELETE').then(()=>setBoards(old=>old?.filter(x=>x.id!==b.id))).catch(err=>setError(errorText(err)));}}>{t("Удалить")}</button></div></details>}</div><a className="home-board-link" href={'#board='+b.id}><h2>{b.title}</h2><p className="muted">{t(stages[b.stage])} · {b.own?t("Ведущий"):t("Участник")} <span><StudioIcon name="open"/></span></p></a>
       {editing===b.id&&b.own&&<Form label={t("Сохранить")} onSave={async data=>{const updated=await api<Board>('/boards/'+b.id+'/change',{type:'settings',title:data.title});setBoards(old=>old?.map(x=>x.id===b.id?{...x,title:updated.title}:x));setEditing(null);}}><input aria-label={t("Название")} name="title" defaultValue={b.title} required maxLength={100}/></Form>}</article>)}
       {boards && query.trim() && !boards.some(b=>b.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) && <p className="muted">{t("Ничего не найдено")}</p>}
-      {boards&&!query.trim()&&<button className="home-new" onClick={()=>setMode('board')}>＋<span>{t("Новая ретроспектива")}</span></button>}
+      {boards&&!query.trim()&&<button className="home-new" onClick={()=>setMode('board')}><StudioIcon name="plus"/><span>{t("Новая ретроспектива")}</span></button>}
       {!boards&&!error&&<p>{t("Загрузка…")}</p>}
     </section>
-    <dialog ref={modal} className="home-dialog" onClose={()=>setMode(null)} onClick={e=>{if(e.target===e.currentTarget)setMode(null);}}><div className="home-dialog-body"><header><h2>{mode==='copy'?t("Копирование доски"):mode==='board'?t("Новая ретроспектива"):t("Мои шаблоны")}</h2><button aria-label={t("Закрыть")} onClick={()=>setMode(null)}>×</button></header>
+    <dialog ref={modal} className="home-dialog" onClose={()=>setMode(null)} onClick={e=>{if(e.target===e.currentTarget)setMode(null);}}><div className="home-dialog-body"><header><h2>{mode==='copy'?t("Копирование доски"):mode==='board'?t("Новая ретроспектива"):t("Мои шаблоны")}</h2><button aria-label={t("Закрыть")} onClick={()=>setMode(null)}><StudioIcon name="close"/></button></header>
       {mode==='copy'&&copySource&&<Form label={t("Создать копию")} onSave={async data=>{const {id}=await api<{id:string}>('/boards/'+copySource.id+'/copy',{title:data.title,content:data.content==='full'});setMode(null);location.hash='board='+id;}}><label>{t("Название")}<input name="title" defaultValue={copySource.title} required maxLength={100}/></label><label>{t("Что копировать")}<select name="content"><option value="structure">{t("Только колонки и настройки")}</option><option value="full">{t("Колонки, карточки, комментарии и договорённости")}</option></select></label><p className="muted">{t("Голоса, реакции и приглашения не переносятся.")}</p></Form>}
       {mode==='board'&&<Form label={t("Создать доску")} onSave={async data=>{const selected=custom.find(t=>t.id===data.template);const {id}=await api<{id:string}>('/boards',selected?{...data,template:'custom',columns:selected.columns}:{...data,locale});setMode(null);location.hash='board='+id;}}><label>{t("Название")}<input name="title" required maxLength={100} placeholder={t("Ретро спринта")}/></label><label>{t("Шаблон")}<select name="template" required>{Object.entries(templates).map(([id,template])=><option key={id} value={id}>{t(template.label)}</option>)}{custom.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button type="button" onClick={()=>{editTemplate();setMode('templates');}}>{t("Управление шаблонами")}</button></Form>}
-      {mode==='templates'&&<><div className="template-list">{custom.map(template=><div key={template.id}><button onClick={()=>editTemplate(template)}>{template.label} · {template.columns.length}{" "+t("кол.")}</button><button className="danger" aria-label={t("Удалить")+" "+template.label} onClick={()=>{if(confirm(t("Удалить шаблон?"))){saveTemplates(custom.filter(x=>x.id!==template.id));if(templateId===template.id)editTemplate();}}}>×</button></div>)}</div><button onClick={()=>editTemplate()}>{t("+ Новый шаблон")}</button><Form key={templateId??'new'} label={t("Сохранить шаблон")} onSave={async data=>{const columns=draft.map(c=>c.trim());const label=String(data.label).trim();if(!label||columns.some(c=>!c||c.length>60))throw Error(t("Заполните название и все колонки"));const item={id:templateId??crypto.randomUUID(),label,columns};saveTemplates([...custom.filter(t=>t.id!==item.id),item]);editTemplate();setMode('board');}}><label>{t("Название шаблона")}<input name="label" defaultValue={custom.find(t=>t.id===templateId)?.label??''} required maxLength={80}/></label><div className="template-columns">{draft.map((c,i)=><div className="template-column" key={i}><span>{i+1}</span><input aria-label={t("Колонка")+" "+(i+1)} value={c} placeholder={t("Название колонки")} required maxLength={60} onChange={e=>setDraft(old=>old.map((v,j)=>j===i?e.target.value:v))}/><button type="button" disabled={i===0} aria-label={t("Выше")} onClick={()=>setDraft(old=>{const next=[...old];[next[i-1],next[i]]=[next[i],next[i-1]];return next;})}>↑</button><button type="button" disabled={draft.length===1} aria-label={t("Удалить колонку")} onClick={()=>setDraft(old=>old.filter((_,j)=>j!==i))}>×</button></div>)}</div><button type="button" disabled={draft.length>=12} onClick={()=>setDraft(old=>[...old,''])}>{t("+ Добавить колонку")}</button><div className="template-preview">{draft.map((c,i)=><div key={i}>{c||t("Колонка")}</div>)}</div></Form><p className="muted">{t("Шаблоны хранятся в этом браузере.")}</p></>}
+      {mode==='templates'&&<><div className="template-list">{custom.map(template=><div key={template.id}><button onClick={()=>editTemplate(template)}>{template.label} · {template.columns.length}{" "+t("кол.")}</button><button className="danger" aria-label={t("Удалить")+" "+template.label} onClick={()=>{if(confirm(t("Удалить шаблон?"))){saveTemplates(custom.filter(x=>x.id!==template.id));if(templateId===template.id)editTemplate();}}}><StudioIcon name="close"/></button></div>)}</div><button onClick={()=>editTemplate()}><StudioIcon name="plus"/>{t("Новый шаблон")}</button><Form key={templateId??'new'} label={t("Сохранить шаблон")} onSave={async data=>{const columns=draft.map(c=>c.trim());const label=String(data.label).trim();if(!label||columns.some(c=>!c||c.length>60))throw Error(t("Заполните название и все колонки"));const item={id:templateId??crypto.randomUUID(),label,columns};saveTemplates([...custom.filter(t=>t.id!==item.id),item]);editTemplate();setMode('board');}}><label>{t("Название шаблона")}<input name="label" defaultValue={custom.find(t=>t.id===templateId)?.label??''} required maxLength={80}/></label><div className="template-columns">{draft.map((c,i)=><div className="template-column" key={i}><span>{i+1}</span><input aria-label={t("Колонка")+" "+(i+1)} value={c} placeholder={t("Название колонки")} required maxLength={60} onChange={e=>setDraft(old=>old.map((v,j)=>j===i?e.target.value:v))}/><button type="button" disabled={i===0} aria-label={t("Выше")} onClick={()=>setDraft(old=>{const next=[...old];[next[i-1],next[i]]=[next[i],next[i-1]];return next;})}><StudioIcon name="up"/></button><button type="button" disabled={draft.length===1} aria-label={t("Удалить колонку")} onClick={()=>setDraft(old=>old.filter((_,j)=>j!==i))}><StudioIcon name="close"/></button></div>)}</div><button type="button" disabled={draft.length>=12} onClick={()=>setDraft(old=>[...old,''])}><StudioIcon name="plus"/>{t("Добавить колонку")}</button><div className="template-preview">{draft.map((c,i)=><div key={i}>{c||t("Колонка")}</div>)}</div></Form><p className="muted">{t("Шаблоны хранятся в этом браузере.")}</p></>}
     </div></dialog>
   </div>;
 }
@@ -417,7 +411,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     setErr('');
     void work().catch(error=>setErr(errorText(error)));
   };
-  if (!board) return <><a href="#" className="back-link"><svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>{" "+t("Все доски")}</a><p role={err?'alert':undefined}>{err?t(err):t("Загрузка…")}</p></>;
+  if (!board) return <><a href="#" className="back-link"><StudioIcon name="left"/>{" "+t("Все доски")}</a><p role={err?'alert':undefined}>{err?t(err):t("Загрузка…")}</p></>;
   const canGroup = canGroupCards(board);
   const canMoveCards = board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage);
   const online = board.online?.filter(participant=>focus || !participant.self) ?? [];
@@ -427,7 +421,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const formatted = String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');
 
   return <>
-    <div className="board-heading"><div className="board-heading-title"><a href="#" className="muted back-link"><svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>{" "+t("Все доски")}</a>
+    <div className="board-heading"><div className="board-heading-title"><a href="#" className="muted back-link"><StudioIcon name="left"/>{" "+t("Все доски")}</a>
         {rename && board.own ? <div className="board-title-form">
           <Form label={t("Сохранить")} compact icon={<StudioIcon name="check"/>} onSave={async data=>{
             await change({type:'settings',title:data.title});
@@ -459,7 +453,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
           hint={t("Открыть настройки и приглашения")} onClick={()=>setSettings(true)}>{t("Настройки доски")}</BoardTool>}
       </div>
     </div>
-    {board.own && <dialog ref={drawer} className="settings-drawer" aria-labelledby="settings-title" onClose={()=>setSettings(false)} onClick={e=>{if(e.target===e.currentTarget)setSettings(false);}}><div className="drawer-body"><header className="drawer-header"><h2 id="settings-title">{t("Настройки доски")}</h2><button autoFocus onClick={()=>setSettings(false)} aria-label={t("Закрыть настройки")}>×</button></header>
+    {board.own && <dialog ref={drawer} className="settings-drawer" aria-labelledby="settings-title" onClose={()=>setSettings(false)} onClick={e=>{if(e.target===e.currentTarget)setSettings(false);}}><div className="drawer-body"><header className="drawer-header"><h2 id="settings-title">{t("Настройки доски")}</h2><button autoFocus onClick={()=>setSettings(false)} aria-label={t("Закрыть настройки")}><StudioIcon name="close"/></button></header>
     {err && <p className="error" role="alert">{t(err)}</p>}
     <button onClick={()=>act(async()=>setInvite((await api<{url:string}>(path+'/invite',{})).url))}>{t("Создать приглашение")}</button>
     {invite && <div className="panel invite"><label>{t("Одноразовая ссылка на 24 часа")}<input value={invite} readOnly onFocus={e=>e.target.select()}/></label>
@@ -490,7 +484,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
         }}>{t("Удалить доску")}</button>
       </div>
     </section>
-    <section className="panel controls"><h2>{t("Оформление доски")}</h2><p className="muted">{t("Общая тема применяется у всех участников.")}</p><button type="button" aria-pressed={!board.boardTheme} onClick={()=>act(()=>change({type:'boardTheme',theme:null}))}>{t("Личные темы участников")}</button><div className="theme-grid board-theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={board.boardTheme===id} onClick={()=>act(()=>change({type:'boardTheme',theme:id}))}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{t(name)}</strong>{board.boardTheme===id&&<span>✓</span>}</div><small>{t(desc)}</small></button>)}</div></section>
+    <section className="panel controls"><h2>{t("Оформление доски")}</h2><p className="muted">{t("Общая тема применяется у всех участников.")}</p><button type="button" aria-pressed={!board.boardTheme} onClick={()=>act(()=>change({type:'boardTheme',theme:null}))}>{t("Личные темы участников")}</button><div className="theme-grid board-theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={board.boardTheme===id} onClick={()=>act(()=>change({type:'boardTheme',theme:id}))}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{t(name)}</strong>{board.boardTheme===id&&<span><StudioIcon name="check"/></span>}</div><small>{t(desc)}</small></button>)}</div></section>
     {board.isOwner && <section className="panel controls"><h2>{t("Ведущие доски")}</h2><p className="muted">{t("Пригласите коллегу обычной ссылкой. После регистрации или входа и присоединения назначьте его ведущим здесь. Права можно отозвать.")}</p><div className="facilitator-list">{board.members.map(m=><div className="facilitator-row" key={m.id}><span className="facilitator-avatar" aria-hidden="true">{m.name.trim().slice(0,1).toUpperCase()}</span><div className="facilitator-info"><strong>{m.name}</strong><small>{m.facilitator?t("Ведущий"):t("Участник")}</small></div><button type="button" className="facilitator-switch" role="switch" aria-label={t("Права ведущего:")+" "+m.name} aria-checked={m.facilitator} onClick={()=>act(()=>change({type:'facilitator',id:m.id,enabled:!m.facilitator}))}><span/></button></div>)}</div></section>}
     <section className="panel controls"><h2>{t("Реакции карточек")}</h2><p className="muted">{t("Основная реакция отображается у всех участников. Остальные доступны через три точки.")}</p><div className="emoji-grid">{reactionOptions.map(emoji=><button key={emoji} type="button" aria-label={t("Основная реакция")+" "+emoji} aria-pressed={(board.defaultEmoji??'👍')===emoji} onClick={()=>act(()=>change({type:'defaultEmoji',emoji}))}>{emoji}</button>)}</div></section>
     <section className="panel controls"><h2>{t("Сигнал таймера")}</h2><label>{t("Мелодия")}<select value={board.timerTone} disabled={board.stage==='done'} onChange={e=>act(()=>change({type:'timerTone',tone:e.target.value}))}><option value="chime">{t("Три ноты")}</option><option value="soft">{t("Мягкий сигнал")}</option><option value="bell">{t("Колокольчик")}</option><option value="loud">{t("Громкий сигнал")}</option></select></label></section>
@@ -508,8 +502,8 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
           onClick={()=>act(()=>change({type:'stage',stage:key}))}>{t(title)}</button>)}
       </div></div>}
       <div className="timer" data-running={running} data-paused={paused}><span>{t("Таймер")}</span><strong>{formatted}</strong>
-        {board.own && <button type="button" aria-pressed={board.timerSound} disabled={board.stage==='done'} onClick={()=>act(async()=>{if(!board.timerSound) void sound.unlock().catch(()=>{}); await change({type:'timerSound',enabled:!board.timerSound});})}>{board.timerSound?t("🔔 Звук всем"):t("🔕 Звук всем")}</button>}
-        {!board.own && board.timerSound && <span className="muted">{t("🔔 Звук включён ведущим")}</span>}
+        {board.own && <button type="button" aria-pressed={board.timerSound} disabled={board.stage==='done'} onClick={()=>act(async()=>{if(!board.timerSound) void sound.unlock().catch(()=>{}); await change({type:'timerSound',enabled:!board.timerSound});})}><StudioIcon name={board.timerSound?"bell":"bellOff"}/>{t("Звук всем")}</button>}
+        {!board.own && board.timerSound && <span className="muted"><StudioIcon name="bell"/>{t("Звук включён ведущим")}</span>}
         {board.timerSound && !sound.enabled && <button type="button" title={t("Разрешить браузеру воспроизвести сигнал окончания таймера в этой вкладке")} onClick={()=>act(sound.unlock)}>{t("Включить звук у себя")}</button>}
         {board.own && board.stage!=='done' && !running && !paused && <Form label={t("Пуск")} onSave={data=>change({type:'timer',seconds:Number(data.minutes)*60})}>
           <input name="minutes" type="number" aria-label={t("Минуты")} min="1" max="120" defaultValue="5" required/>
@@ -526,7 +520,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
         {[board.hidden&&t("Видны только ваши карточки"),board.anonymous&&t("Имена авторов скрыты"),board.stage==='vote'&&t("Осталось голосов:")+" "+(board.budget-board.votesUsed)].filter(Boolean).join(' · ')}
       </p>}
       <div className="board-sort"><label>{t("Сортировка") +" "}<select value={sort} onChange={e=>setSort(e.target.value)}><option value="votes">{t("По голосам")}</option><option value="new">{t("Сначала новые")}</option><option value="old">{t("Сначала старые")}</option><option value="reactions">{t("По реакциям")}</option><option value="comments">{t("По комментариям")}</option></select></label>
-      {board.own && board.stage!=='done' && board.columns.length<12 && <details className="compact-add"><summary>{t("+ Колонка")}</summary><Form label={t("Добавить")} reset onSave={data=>change({...data,type:'columnAdd'})}><label>{t("Название")}<input name="name" required maxLength={60}/></label><AccentSelect/></Form></details>}</div>
+      {board.own && board.stage!=='done' && board.columns.length<12 && <details className="compact-add"><summary><StudioIcon name="plus"/>{t("Колонка")}</summary><Form label={t("Добавить")} reset onSave={data=>change({...data,type:'columnAdd'})}><label>{t("Название")}<input name="name" required maxLength={60}/></label><AccentSelect/></Form></details>}</div>
       <div className="columns" ref={columnsRef}>
         {board.columns.map((title,column)=>{
           const cards=board.cards.filter(c=>c.column===column).sort((a,b)=>sort==='new'?board.cards.indexOf(b)-board.cards.indexOf(a):sort==='old'?board.cards.indexOf(a)-board.cards.indexOf(b):sort==='reactions'?b.reactions.reduce((n,r)=>n+r.count,0)-a.reactions.reduce((n,r)=>n+r.count,0):sort==='comments'?b.comments.length-a.comments.length:(b.votes??0)-(a.votes??0));
@@ -549,7 +543,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
                 : {type:'cardMove',id:drag.id,column,columnVersion:drag.version}));
             }}>
             <div className="column-header">
-            {board.own&&board.stage!=='done'&&<span className="column-grip" draggable title={t("Перетащить колонку")} aria-label={t("Перетащить колонку")} onDragStart={e=>{e.dataTransfer.setData('text/plain','retrospace-column');e.dataTransfer.effectAllowed='move';setDrag({kind:'column',column,version:board.columnVersion});}} onDragEnd={endDrag}>⠿</span>}
+            {board.own&&board.stage!=='done'&&<span className="column-grip" draggable title={t("Перетащить колонку")} aria-label={t("Перетащить колонку")} onDragStart={e=>{e.dataTransfer.setData('text/plain','retrospace-column');e.dataTransfer.effectAllowed='move';setDrag({kind:'column',column,version:board.columnVersion});}} onDragEnd={endDrag}><StudioIcon name="grip"/></span>}
             {board.own && board.stage!=='done' ? <>
               <button type="button" className="column-edit-trigger" aria-haspopup="dialog"
                 aria-label={t("Редактировать колонку:")+" "+title}
@@ -567,7 +561,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
                   <header><h2>{t("Настройки колонки")}</h2><button type="button" aria-label={t("Закрыть")}
                     onClick={event=>event.currentTarget.closest('dialog')?.close()}><StudioIcon name="close"/></button></header>
                   {err && <p className="error" role="alert">{t(err)}</p>}
-          <div className="column-order"><span className="muted">{t("Позиция") +" "}{column+1}</span><button disabled={column===0} title={t("Переместить влево")} aria-label={t("Переместить влево:")+" "+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column-1}))}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button><button disabled={column===board.columns.length-1} title={t("Переместить вправо")} aria-label={t("Переместить вправо:")+" "+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column+1}))}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button></div>
+          <div className="column-order"><span className="muted">{t("Позиция") +" "}{column+1}</span><button disabled={column===0} title={t("Переместить влево")} aria-label={t("Переместить влево:")+" "+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column-1}))}><StudioIcon name="left"/></button><button disabled={column===board.columns.length-1} title={t("Переместить вправо")} aria-label={t("Переместить вправо:")+" "+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column+1}))}><StudioIcon name="right"/></button></div>
           <Form label={t("Сохранить колонку")} onSave={data=>change({...data,type:'columnEdit',column})}>
             <label>{t("Название")}<input name="name" defaultValue={title} required maxLength={60}/></label>
             <AccentSelect value={board.accents[column]}/>
@@ -585,9 +579,9 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
               </dialog>
             </> : <h2><span className="column-title" title={title}>{title}</span><span className="column-meta">{cards.length}</span></h2>}
             </div>
-            {(board.enabledStages.length===0 || board.stage==='collect') && <div className="card-compose">{compose!==column&&<button className="compose-toggle" type="button" aria-label={t("Добавить карточку:")+" "+title} aria-expanded={false} onClick={()=>setCompose(column)}>+</button>}{compose===column&&<Form compact label={t("Добавить карточку")} onSave={async data=>{await change({type:'cardAdd',column,text:data.text});setCompose(null);}}>
+            {(board.enabledStages.length===0 || board.stage==='collect') && <div className="card-compose">{compose!==column&&<button className="compose-toggle" type="button" aria-label={t("Добавить карточку:")+" "+title} aria-expanded={false} onClick={()=>setCompose(column)}><StudioIcon name="plus"/></button>}{compose===column&&<Form compact label={t("Добавить карточку")} onSave={async data=>{await change({type:'cardAdd',column,text:data.text});setCompose(null);}}>
               <textarea autoFocus name="text" aria-label={t("Карточка:")+" "+title} placeholder={t("Запишите мысль…")} required maxLength={2000}/>
-              <button type="button" className="compose-cancel" title={t("Отмена")} aria-label={t("Отмена")} onClick={()=>setCompose(null)}>×</button>
+              <button type="button" className="compose-cancel" title={t("Отмена")} aria-label={t("Отмена")} onClick={()=>setCompose(null)}><StudioIcon name="close"/></button>
             </Form>}</div>}
             {cards.map(card=>{
               const source = canGroup && drag?.kind==='card' && drag.id!==card.id ? drag.id : null;
@@ -673,20 +667,14 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
     {!editing && <div className="card-heading"><p className="card-body">{card.text}</p>
       {canMerge && <button className="card-group-button" type="button" aria-label={t("Объединить карточки")}
         title={t("Объединить карточки")} aria-expanded={merging} onClick={()=>setMerging(value=>!value)}>
-        <svg className="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 5h3a5 5 0 0 1 4 2l3 4a3 3 0 0 0 2.4 1H20M4 19h3a5 5 0 0 0 4-2l3-4m3-4 3 3-3 3"/>
-        </svg>
+        <StudioIcon name="merge"/>
       </button>}
       {canGroup && !!card.merged?.length && <button className="card-group-button" type="button"
         aria-label={t("Разъединить")} title={t("Разъединить карточки")} onClick={()=>act(()=>update('cardSplit'))}>
-        <svg className="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 12h3a5 5 0 0 0 4-2l3-3a4 4 0 0 1 3-2h3M7 12a5 5 0 0 1 4 2l3 3a4 4 0 0 0 3 2h3M17 2l3 3-3 3m0 8 3 3-3 3"/>
-        </svg>
+        <StudioIcon name="split"/>
       </button>}
-      {canEdit && <button className="pencil" type="button" aria-label={t("Редактировать карточку")} title={t("Редактировать карточку")}
-        aria-expanded={editing} onClick={()=>setEditing(!editing)}><svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20H4v-8L15 1l8 8-11 11ZM12 4l8 8"/></svg></button>}
+      {canEdit && <button className="card-group-button" type="button" aria-label={t("Редактировать карточку")} title={t("Редактировать карточку")}
+        aria-expanded={editing} onClick={()=>setEditing(!editing)}><StudioIcon name="edit"/></button>}
     </div>}
     <p className="muted byline">{card.author||t("Анонимно")}{card.mine?" "+t("· Ваша карточка"):''}</p>
     {card.merged?.map(part=><div className="card-merged-part" key={part.id}>
@@ -721,10 +709,10 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
           dialog.style.setProperty('--emoji-y',Math.max(8,Math.min(anchor.bottom+6+rect.height<=window.innerHeight-8?anchor.bottom+6:anchor.top-rect.height-6,window.innerHeight-rect.height-8))+'px');
           dialog.classList.add('emoji-anchored');
         }
-      }}>···</button><dialog ref={reactionDialog} className="emoji-popup" onClose={e=>e.currentTarget.classList.remove("emoji-anchored")} aria-label={t("Выберите реакцию")} onClick={e=>{if(e.target===e.currentTarget)reactionDialog.current?.close();}}><div className="emoji-popup-body"><header><strong>{t("Реакции")}</strong><button type="button" aria-label={t("Закрыть")} onClick={()=>reactionDialog.current?.close()}>×</button></header><div className="emoji-grid">{card.reactions.map(r=><button key={r.emoji} type="button" aria-label={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'} onClick={()=>{reactionDialog.current?.close();act(()=>update('reaction',{emoji:r.emoji}));}}>{r.emoji}{r.count>0?` ${r.count}`:''}</button>)}</div></div></dialog></>}
+      }}><StudioIcon name="more"/></button><dialog ref={reactionDialog} className="emoji-popup" onClose={e=>e.currentTarget.classList.remove("emoji-anchored")} aria-label={t("Выберите реакцию")} onClick={e=>{if(e.target===e.currentTarget)reactionDialog.current?.close();}}><div className="emoji-popup-body"><header><strong>{t("Реакции")}</strong><button type="button" aria-label={t("Закрыть")} onClick={()=>reactionDialog.current?.close()}><StudioIcon name="close"/></button></header><div className="emoji-grid">{card.reactions.map(r=><button key={r.emoji} type="button" aria-label={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'} onClick={()=>{reactionDialog.current?.close();act(()=>update('reaction',{emoji:r.emoji}));}}>{r.emoji}{r.count>0?` ${r.count}`:''}</button>)}</div></div></dialog></>}
       {(board.enabledStages.length===0 || board.stage==='vote' || card.votes!==null) && <button className="card-icon" type="button" aria-label={card.voted?(card.ownVotes && card.ownVotes>1?t("Снять свои голоса"):t("Снять голос")):t("Голосовать")} title={card.voted?(card.ownVotes && card.ownVotes>1?t("Снять свои голоса"):t("Снять голос")):t("Голосовать")} aria-pressed={card.voted} disabled={!(board.enabledStages.length===0 || board.stage==='vote') || (!card.voted&&board.votesUsed>=board.budget)}
-        onClick={()=>act(()=>update('vote'))}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 12 3 3 7-8M5 4h14v16H5z"/></svg>{card.votes ?? card.ownVotes ?? (card.voted?1:0)}</button>}
-      <button className="card-icon" type="button" aria-label={t("Комментарии:")+" "+card.comments.length} title={t("Комментарии")} aria-expanded={commentsOpen} onClick={()=>setCommentsOpen(v=>!v)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg>{card.comments.length}</button>
+        onClick={()=>act(()=>update('vote'))}><StudioIcon name="vote"/>{card.votes ?? card.ownVotes ?? (card.voted?1:0)}</button>}
+      <button className="card-icon" type="button" aria-label={t("Комментарии:")+" "+card.comments.length} title={t("Комментарии")} aria-expanded={commentsOpen} onClick={()=>setCommentsOpen(v=>!v)}><StudioIcon name="comment"/>{card.comments.length}</button>
     </div>}
     {!board.hidden && commentsOpen && <div className="card-comments">
       {card.comments.map(c=><div className="comment" key={c.id}><strong>{c.author||t("Анонимно")}</strong><p>{c.text}</p></div>)}
@@ -739,7 +727,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
       }}>
         <textarea name="text" aria-label={t("Текст карточки")} defaultValue={card.text} required maxLength={2000}/>
         <select name="column" aria-label={t("Колонка")} defaultValue={card.column}>{board.columns.map((title,i)=><option key={i} value={i}>{title}</option>)}</select>
-        <div className="edit-tools"><button type="button" title={t("Отмена")} aria-label={t("Отмена")} onClick={()=>setEditing(false)}>×</button><button type="button" className="danger" title={t("Удалить карточку")} aria-label={t("Удалить карточку")} onClick={()=>{if(confirm(card.merged?.length?t("Удалить все карточки в группе?"):t("Удалить карточку?")))act(()=>update("cardRemove"));}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7"/></svg></button></div>
+        <div className="edit-tools"><button type="button" title={t("Отмена")} aria-label={t("Отмена")} onClick={()=>setEditing(false)}><StudioIcon name="close"/></button><button type="button" className="danger" title={t("Удалить карточку")} aria-label={t("Удалить карточку")} onClick={()=>{if(confirm(card.merged?.length?t("Удалить все карточки в группе?"):t("Удалить карточку?")))act(()=>update("cardRemove"));}}><StudioIcon name="trash"/></button></div>
       </Form>
     </div>}
   </article>;
