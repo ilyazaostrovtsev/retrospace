@@ -105,3 +105,9 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 @media (max-width:660px) {
   .studio-tool:last-child .studio-tool-hint { max-width:125px; }
 }
+
+.card-merged-part { border-top:1px solid var(--line);margin-top:8px;padding-top:8px; }
+.card-group-tools { display:flex;flex-wrap:wrap;gap:4px;margin:6px 0; }
+.card-group-tools button { font-size:12px;padding:4px 8px; }
+.card-group-tools form { flex-basis:100%;min-width:0; }
+.card-group-tools select { width:100%;min-width:0; }

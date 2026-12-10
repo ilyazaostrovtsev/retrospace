@@ -229,7 +229,12 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     board.stage = board.enabledStages?.[0] ?? 'collect';
     board.hidden = input.content ? false : board.stage === 'collect';
     if (input.content) {
-      board.cards = source.cards.map(c=>({...c,id:randomUUID(),by:user.id,voters:[],reactions:{},comments:c.comments.map(comment=>({...comment,id:randomUUID()}))}));
+      const copyCard = ({merged, ...card}) => ({
+        ...card, id:randomUUID(), by:user.id, voters:[], reactions:{},
+        comments:card.comments.map(comment=>({...comment,id:randomUUID()})),
+        ...(merged?.length ? {merged:merged.map(copyCard)} : {})
+      });
+      board.cards = source.cards.map(copyCard);
       board.actions = source.actions.map(a=>({...a,id:randomUUID()}));
     }
     const id = randomUUID();

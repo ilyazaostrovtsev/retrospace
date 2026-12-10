@@ -12,7 +12,8 @@ type TimerTone = 'chime'|'soft'|'bell'|'loud';
 type User = { id:string; name:string };
 type Summary = { id:string; title:string; stage:Stage; own:boolean };
 type Card = {
-  id:string; text:string; column:number; author:string|null; mine:boolean; voted:boolean; votes:number|null;
+  id:string; text:string; column:number; author:string|null; mine:boolean; voted:boolean; ownVotes?:number; votes:number|null;
+  merged?:{id:string; text:string; author:string|null}[];
   comments:{id:string; text:string; author:string|null}[];
   reactions:{emoji:string; count:number; mine:boolean}[];
 };
@@ -548,6 +549,8 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
   const update = (type:string, extra:object={})=>change({type,id:card.id,...extra});
   const [editing,setEditing] = useState(false);
   const [commentsOpen,setCommentsOpen] = useState(false);
+  const [merging,setMerging] = useState(false);
+  const canGroup = board.own && !board.hidden && board.stage!=='done';
   const reactionDialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{if(board.hidden || board.stage==='done') reactionDialog.current?.close();},[board.hidden,board.stage]);
   const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
@@ -561,6 +564,26 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
         aria-expanded={editing} onClick={()=>setEditing(!editing)}><svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20H4v-8L15 1l8 8-11 11ZM12 4l8 8"/></svg></button>}
     </div>}
     <p className="muted byline">{card.author||'Анонимно'}{card.mine?' · Ваша карточка':''}</p>
+    {card.merged?.map(part=><div className="card-merged-part" key={part.id}>
+      <p className="card-body">{part.text}</p>
+      <p className="muted byline">{part.author||'Анонимно'}</p>
+    </div>)}
+    {canGroup && !editing && (board.cards.length>1 || !!card.merged?.length) && <div className="card-group-tools">
+      {board.cards.length>1 && <button type="button" aria-expanded={merging}
+        onClick={()=>setMerging(value=>!value)}>Объединить</button>}
+      {!!card.merged?.length && <button type="button" onClick={()=>act(()=>update('cardSplit'))}>Разъединить</button>}
+      {merging && board.cards.length>1 && <Form label="Подтвердить" onSave={async data=>{
+        await update('cardMerge',{source:data.source});
+        setMerging(false);
+      }}>
+        <label>Карточка для объединения<select name="source" required defaultValue="">
+          <option value="" disabled>Выберите карточку</option>
+          {board.cards.filter(other=>other.id!==card.id).map(other=><option key={other.id} value={other.id}>
+            {board.columns[other.column]} · {other.text.slice(0,100)}
+          </option>)}
+        </select></label>
+      </Form>}
+    </div>}
     {!board.hidden && <div className="reactions">
       {card.reactions.filter(r=>r.emoji===(board.defaultEmoji??'👍')).map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}
         onClick={()=>act(()=>update('reaction',{emoji:r.emoji}))}>{r.emoji} {r.count}</button>)}
@@ -577,8 +600,8 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
           dialog.classList.add('emoji-anchored');
         }
       }}>···</button><dialog ref={reactionDialog} className="emoji-popup" onClose={e=>e.currentTarget.classList.remove("emoji-anchored")} aria-label="Выберите реакцию" onClick={e=>{if(e.target===e.currentTarget)reactionDialog.current?.close();}}><div className="emoji-popup-body"><header><strong>Реакции</strong><button type="button" aria-label="Закрыть" onClick={()=>reactionDialog.current?.close()}>×</button></header><div className="emoji-grid">{card.reactions.map(r=><button key={r.emoji} type="button" aria-label={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'} onClick={()=>{reactionDialog.current?.close();act(()=>update('reaction',{emoji:r.emoji}));}}>{r.emoji}{r.count>0?` ${r.count}`:''}</button>)}</div></div></dialog></>}
-      {(board.enabledStages.length===0 || board.stage==='vote' || card.votes!==null) && <button className="card-icon" type="button" aria-label={card.voted?'Снять голос':'Голосовать'} title={card.voted?'Снять голос':'Голосовать'} aria-pressed={card.voted} disabled={!(board.enabledStages.length===0 || board.stage==='vote') || (!card.voted&&board.votesUsed>=board.budget)}
-        onClick={()=>act(()=>update('vote'))}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 12 3 3 7-8M5 4h14v16H5z"/></svg>{card.votes ?? (card.voted?1:0)}</button>}
+      {(board.enabledStages.length===0 || board.stage==='vote' || card.votes!==null) && <button className="card-icon" type="button" aria-label={card.voted?(card.ownVotes && card.ownVotes>1?'Снять свои голоса':'Снять голос'):'Голосовать'} title={card.voted?(card.ownVotes && card.ownVotes>1?'Снять свои голоса':'Снять голос'):'Голосовать'} aria-pressed={card.voted} disabled={!(board.enabledStages.length===0 || board.stage==='vote') || (!card.voted&&board.votesUsed>=board.budget)}
+        onClick={()=>act(()=>update('vote'))}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 12 3 3 7-8M5 4h14v16H5z"/></svg>{card.votes ?? card.ownVotes ?? (card.voted?1:0)}</button>}
       <button className="card-icon" type="button" aria-label={'Комментарии: '+card.comments.length} title="Комментарии" aria-expanded={commentsOpen} onClick={()=>setCommentsOpen(v=>!v)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg>{card.comments.length}</button>
     </div>}
     {!board.hidden && commentsOpen && <div className="card-comments">
@@ -594,7 +617,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
       }}>
         <textarea name="text" aria-label="Текст карточки" defaultValue={card.text} required maxLength={2000}/>
         <select name="column" aria-label="Колонка" defaultValue={card.column}>{board.columns.map((title,i)=><option key={i} value={i}>{title}</option>)}</select>
-        <div className="edit-tools"><button type="button" title="Отмена" aria-label="Отмена" onClick={()=>setEditing(false)}>×</button><button type="button" className="danger" title="Удалить карточку" aria-label="Удалить карточку" onClick={()=>{if(confirm("Удалить карточку?"))act(()=>update("cardRemove"));}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7"/></svg></button></div>
+        <div className="edit-tools"><button type="button" title="Отмена" aria-label="Отмена" onClick={()=>setEditing(false)}>×</button><button type="button" className="danger" title="Удалить карточку" aria-label="Удалить карточку" onClick={()=>{if(confirm(card.merged?.length?"Удалить все карточки в группе?":"Удалить карточку?"))act(()=>update("cardRemove"));}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7"/></svg></button></div>
       </Form>
     </div>}
   </article>;

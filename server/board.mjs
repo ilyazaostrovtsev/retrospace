@@ -26,24 +26,38 @@ export function createBoard(input) {
   };
 }
 
+const partsOf = card => [card, ...(card.merged ?? [])];
+const usedVotes = (board, user) => board.cards.flatMap(partsOf).filter(card => card.voters.includes(user)).length;
+const canSeeCard = (board, card, user) => !board.hidden || partsOf(card).every(part => part.by === user);
+
 export function snapshot(row, user, names, now = Date.now()) {
   const b = JSON.parse(row.data);
   const isOwner = row.owner === user;
   const own = isOwner || (b.facilitators ?? []).includes(user);
-  const votesUsed = b.cards.filter(card => card.voters.includes(user)).length;
+  const votesUsed = usedVotes(b, user);
   return {
     defaultEmoji: b.defaultEmoji ?? '👍', boardTheme: b.boardTheme ?? null, timerTone: b.timerTone ?? 'chime', timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
     deadline: b.deadline, pausedMs: b.pausedMs ?? null, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
     id: row.id, own, isOwner, members: isOwner ? [...names].filter(([id])=>id!==row.owner).map(([id,name])=>({id,name,facilitator:(b.facilitators??[]).includes(id)})) : [], now, votesUsed, columnVersion: b.columnVersion ?? 0,
     accents: b.columns.map((_, index) => b.accents?.[index] ?? accents[index % accents.length]),
     publicKey: own ? b.publicKey ?? null : null,
-    cards: b.cards.filter(card => !b.hidden || card.by === user).map(card => ({
-      id: card.id, text: card.text, column: card.column, mine: card.by === user,
-      author: b.anonymous ? null : names.get(card.by) ?? null, voted: card.voters.includes(user),
-      votes: !b.hidden && (b.enabledStages?.length === 0 || ['actions', 'done'].includes(b.stage)) ? card.voters.length : null,
-      comments: card.comments.map(c => ({ id: c.id, text: c.text, author: b.anonymous ? null : names.get(c.by) ?? null })),
-      reactions: emoji.map(e => ({ emoji: e, count: (card.reactions[e] ?? []).length, mine: (card.reactions[e] ?? []).includes(user) }))
-    }))
+    cards: b.cards.filter(card => canSeeCard(b, card, user)).map(card => {
+      const parts = partsOf(card);
+      const voters = parts.flatMap(part => part.voters);
+      return {
+        id: card.id, text: card.text, column: card.column, mine: parts.every(part => part.by === user),
+        author: b.anonymous ? null : names.get(card.by) ?? null, voted: voters.includes(user), ownVotes: voters.filter(id => id === user).length,
+        votes: !b.hidden && (b.enabledStages?.length === 0 || ['actions', 'done'].includes(b.stage)) ? voters.length : null,
+        merged: parts.slice(1).map(part => ({
+          id: part.id, text: part.text, author: b.anonymous ? null : names.get(part.by) ?? null
+        })),
+        comments: parts.flatMap(part => part.comments).map(c => ({ id: c.id, text: c.text, author: b.anonymous ? null : names.get(c.by) ?? null })),
+        reactions: emoji.map(e => {
+          const reactions = parts.flatMap(part => part.reactions[e] ?? []);
+          return { emoji: e, count: reactions.length, mine: reactions.includes(user) };
+        })
+      };
+    })
   };
 }
 
@@ -62,12 +76,12 @@ export function mutate(b, input, user, owner, now = Date.now()) {
   };
   const visibleCard = () => {
     const card = b.cards.find(c => c.id === input.id);
-    demand(card && (!b.hidden || card.by === user), 'Карточка не найдена', 404);
+    demand(card && canSeeCard(b, card, user), 'Карточка не найдена', 404);
     return card;
   };
   const editableCard = () => {
     const card = visibleCard();
-    demand(card.by === user || owner === user || (b.facilitators??[]).includes(user), 'Редактировать может автор или ведущий', 403);
+    demand(partsOf(card).every(part => part.by === user) || owner === user || (b.facilitators??[]).includes(user), 'Редактировать может автор или ведущий', 403);
     return card;
   };
   const action = () => {
@@ -228,20 +242,42 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       break;
     case 'budget':
       facilitator();
-      demand(!b.cards.some(c => c.voters.length), 'Лимит можно изменить до первого голоса', 409);
+      demand(!b.cards.flatMap(partsOf).some(c => c.voters.length), 'Лимит можно изменить до первого голоса', 409);
       demand(Number.isInteger(input.budget) && input.budget >= 1 && input.budget <= 20);
       b.budget = input.budget;
       label = 'Изменён лимит голосов';
       break;
     case 'cardAdd':
       demand(b.enabledStages?.length === 0 || b.stage === 'collect', 'Карточки добавляются на этапе сбора', 409);
-      demand(b.cards.length < 500, 'Достигнут лимит карточек', 409);
+      demand(b.cards.flatMap(partsOf).length < 500, 'Достигнут лимит карточек', 409);
       b.cards.push({
         id: randomUUID(), text: string(input.text, 2000), column: column(), by: user,
         comments: [], voters: [], reactions: Object.fromEntries(emoji.map(e => [e, []]))
       });
       label = 'Добавлена карточка';
       break;
+    case 'cardMerge': {
+      facilitator();
+      demand(!b.hidden, 'Сначала откройте карточки', 409);
+      const target = visibleCard();
+      const source = b.cards.find(card => card.id === input.source);
+      demand(source && source !== target, 'Выберите другую карточку', 409);
+      const { merged, ...original } = source;
+      target.merged = [...(target.merged ?? []), original, ...(merged ?? [])];
+      b.cards = b.cards.filter(card => card !== source);
+      label = 'Объединены карточки';
+      break;
+    }
+    case 'cardSplit': {
+      facilitator();
+      demand(!b.hidden, 'Сначала откройте карточки', 409);
+      const card = visibleCard();
+      demand(card.merged?.length, 'Карточки уже разъединены', 409);
+      b.cards.splice(b.cards.indexOf(card)+1, 0, ...card.merged.map(part => ({...part, column:card.column})));
+      delete card.merged;
+      label = 'Разъединены карточки';
+      break;
+    }
     case 'cardMove': {
       demand(b.enabledStages?.length === 0 || ['collect', 'discuss'].includes(b.stage), 'Перенос карточек закрыт', 409);
       const card = editableCard();
@@ -274,20 +310,26 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     }
     case 'reaction': {
       demand(!b.hidden && emoji.includes(input.emoji));
-      const votes = visibleCard().reactions[input.emoji] ??= [];
-      const index = votes.indexOf(user);
-      if (index >= 0) votes.splice(index, 1);
-      else votes.push(user);
+      const card = visibleCard();
+      const parts = partsOf(card);
+      if (parts.some(part => part.reactions[input.emoji]?.includes(user))) {
+        for (const part of parts) {
+          if (part.reactions[input.emoji]) part.reactions[input.emoji] = part.reactions[input.emoji].filter(id => id !== user);
+        }
+      } else {
+        (card.reactions[input.emoji] ??= []).push(user);
+      }
       break;
     }
     case 'vote': {
       demand((b.enabledStages?.length === 0 || b.stage === 'vote') && !b.hidden, 'Голосование закрыто', 409);
-      const voters = visibleCard().voters;
-      const index = voters.indexOf(user);
-      if (index >= 0) voters.splice(index, 1);
-      else {
-        demand(b.cards.filter(c => c.voters.includes(user)).length < b.budget, 'Все голоса использованы', 409);
-        voters.push(user);
+      const card = visibleCard();
+      const parts = partsOf(card);
+      if (parts.some(part => part.voters.includes(user))) {
+        for (const part of parts) part.voters = part.voters.filter(id => id !== user);
+      } else {
+        demand(usedVotes(b, user) < b.budget, 'Все голоса использованы', 409);
+        card.voters.push(user);
       }
       break;
     }
