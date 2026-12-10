@@ -78,6 +78,8 @@ export const english: Readonly<Record<string, string>> = {
   "Название колонки": "Column name",
   "Название шаблона": "Template name",
   "Найти доску…": "Find a board…",
+  "Настройки колонки": "Column settings",
+  "Редактировать колонку:": "Edit column:",
   "Настройки доски": "Board settings",
   "Ничего не найдено": "No results",
   "Новая ретроспектива": "New retrospective",
