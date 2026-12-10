@@ -169,7 +169,7 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
   pointer-events:none;
 }
 @media (pointer:coarse) {
-  .workspace .card-group-button { width:44px;height:44px; }
+  .workspace .card-group-button { width:32px;height:32px; }
 }
 
 .board-heading-title { min-width:0;max-width:100%; }
@@ -200,6 +200,9 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 
 
 .workspace dialog.column-settings {
+  position:fixed;
+  inset:0;
+  margin:auto;
   width:min(390px, calc(100vw - 24px));
   max-height:calc(100dvh - 24px);
   padding:0;
