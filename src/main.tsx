@@ -290,6 +290,12 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   useEffect(()=>{ const dialog=drawer.current; if(settings && dialog && !dialog.open) dialog.showModal(); else if(!settings && dialog?.open) dialog.close(); },[settings,board?.own]);
   const [drag,setDrag]=useState<{kind:'column'|'card';column:number;id?:string;version:number}|null>(null);
   const [dropTarget,setDropTarget]=useState<number|null>(null);
+  const [mergeTarget,setMergeTarget]=useState<string|null>(null);
+  const endDrag = () => {
+    setDrag(null);
+    setDropTarget(null);
+    setMergeTarget(null);
+  };
   const [compose,setCompose]=useState<number|null>(null);
   const [sort,setSort] = useState('votes');
   const [rename,setRename] = useState(false);
@@ -391,6 +397,8 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     void work().catch(error=>setErr(errorText(error)));
   };
   if (!board) return <><a href="#" className="back-link"><svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg> Все доски</a><p role={err?'alert':undefined}>{err||'Загрузка…'}</p></>;
+  const canGroup = canGroupCards(board);
+  const canMoveCards = board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage);
   const online = board.online?.filter(participant=>focus || !participant.self) ?? [];
   const remaining = Math.max(0, Math.ceil((board.pausedMs ?? ((board.deadline??0) - tick - clock))/1000));
   const running=!!board.deadline && remaining>0;
@@ -488,9 +496,24 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
         {board.columns.map((title,column)=>{
           const cards=board.cards.filter(c=>c.column===column).sort((a,b)=>sort==='new'?board.cards.indexOf(b)-board.cards.indexOf(a):sort==='old'?board.cards.indexOf(a)-board.cards.indexOf(b):sort==='reactions'?b.reactions.reduce((n,r)=>n+r.count,0)-a.reactions.reduce((n,r)=>n+r.count,0):sort==='comments'?b.comments.length-a.comments.length:(b.votes??0)-(a.votes??0));
           return <section className="column" data-accent={board.accents[column]} key={column+'-'+title} data-drop={drag&&dropTarget===column&&drag.column!==column?'true':undefined}
-            onDragOver={e=>{if(drag&&drag.column!==column){e.preventDefault();e.dataTransfer.dropEffect='move';setDropTarget(column);}}}
-            onDrop={e=>{if(!drag)return;e.preventDefault();const d=drag;setDrag(null);setDropTarget(null);if(d.column===column)return;act(()=>change(d.kind==='column'?{type:'columnMove',column:d.column,destination:column,columnVersion:d.version}:{type:'cardMove',id:d.id,column,columnVersion:d.version}));}}>
-            {board.own&&board.stage!=='done'&&<span className="column-grip" draggable title="Перетащить колонку" aria-label="Перетащить колонку" onDragStart={e=>{e.dataTransfer.setData('text/plain','retrospace-column');e.dataTransfer.effectAllowed='move';setDrag({kind:'column',column,version:board.columnVersion});}} onDragEnd={()=>{setDrag(null);setDropTarget(null);}}>⠿</span>}
+            onDragOver={e=>{
+              setMergeTarget(null);
+              if(drag && drag.column!==column && (drag.kind==='column' || canMoveCards)){
+                e.preventDefault();
+                e.dataTransfer.dropEffect='move';
+                setDropTarget(column);
+              }
+            }}
+            onDrop={e=>{
+              if(!drag)return;
+              e.preventDefault();
+              endDrag();
+              if(drag.column===column || (drag.kind==='card' && !canMoveCards))return;
+              act(()=>change(drag.kind==='column'
+                ? {type:'columnMove',column:drag.column,destination:column,columnVersion:drag.version}
+                : {type:'cardMove',id:drag.id,column,columnVersion:drag.version}));
+            }}>
+            {board.own&&board.stage!=='done'&&<span className="column-grip" draggable title="Перетащить колонку" aria-label="Перетащить колонку" onDragStart={e=>{e.dataTransfer.setData('text/plain','retrospace-column');e.dataTransfer.effectAllowed='move';setDrag({kind:'column',column,version:board.columnVersion});}} onDragEnd={endDrag}>⠿</span>}
             {board.own && board.stage!=='done' ? <details className="inline-column"><summary><span>{title}</span><span>{cards.length} · <svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20H4v-8L15 1l8 8-11 11ZM12 4l8 8"/></svg></span></summary><section className="column-settings">
           <div className="column-order"><span className="muted">Позиция {column+1}</span><button disabled={column===0} title="Переместить влево" aria-label={'Переместить влево: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column-1}))}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button><button disabled={column===board.columns.length-1} title="Переместить вправо" aria-label={'Переместить вправо: '+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column+1}))}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button></div>
           <Form compact label="Сохранить колонку" onSave={data=>change({...data,type:'columnEdit',column})}>
@@ -511,7 +534,36 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
               <textarea autoFocus name="text" aria-label={'Карточка: '+title} placeholder="Запишите мысль…" required maxLength={2000}/>
               <button type="button" className="compose-cancel" title="Отмена" aria-label="Отмена" onClick={()=>setCompose(null)}>×</button>
             </Form>}</div>}
-            {cards.map(card=><div key={card.id} className="card-drag-wrap" onDragEnd={()=>{setDrag(null);setDropTarget(null);}}><CardView {...{card,board,change,act}} onDragCard={e=>{e.dataTransfer.setData('text/plain','retrospace-card');e.dataTransfer.effectAllowed='move';setDrag({kind:'card',id:card.id,column,version:board.columnVersion});}}/></div>)}
+            {cards.map(card=>{
+              const source = canGroup && drag?.kind==='card' && drag.id!==card.id ? drag.id : null;
+              return <div key={card.id} className="card-drag-wrap" data-merge-target={mergeTarget===card.id||undefined}
+                onDragEnd={endDrag}
+                onDragOver={event=>{
+                  if(!source)return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  event.dataTransfer.dropEffect='move';
+                  setDropTarget(null);
+                  setMergeTarget(card.id);
+                }}
+                onDragLeave={event=>{
+                  if(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))return;
+                  setMergeTarget(current=>current===card.id?null:current);
+                }}
+                onDrop={event=>{
+                  if(!source)return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  endDrag();
+                  act(()=>change({type:'cardMerge',id:card.id,source}));
+                }}>
+                <CardView {...{card,board,change,act}} onDragCard={event=>{
+                  event.dataTransfer.setData('text/plain','retrospace-card');
+                  event.dataTransfer.effectAllowed='move';
+                  setDrag({kind:'card',id:card.id,column,version:board.columnVersion});
+                }}/>
+              </div>;
+            })}
             {!cards.length && board.stage!=='collect' && <p className="muted">Карточек пока нет.</p>}
           </section>;
         })}
@@ -545,21 +597,31 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   </>;
 }
 
+const canGroupCards = (board:Board) => board.own && !board.hidden && board.stage!=='done';
+
 function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;change:Change;act:(work:()=>Promise<unknown>)=>void;onDragCard:(e:import("react").DragEvent<HTMLElement>)=>void}) {
   const update = (type:string, extra:object={})=>change({type,id:card.id,...extra});
   const [editing,setEditing] = useState(false);
   const [commentsOpen,setCommentsOpen] = useState(false);
   const [merging,setMerging] = useState(false);
-  const canGroup = board.own && !board.hidden && board.stage!=='done';
+  const canGroup = canGroupCards(board);
+  const canMerge = canGroup && board.cards.length>1;
   const reactionDialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{if(board.hidden || board.stage==='done') reactionDialog.current?.close();},[board.hidden,board.stage]);
   const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
-  const draggableCard=canEdit&&!editing&&board.stage!=='done';
+  const draggableCard=(canEdit||canMerge)&&!editing&&board.stage!=='done';
   const dragBlocked=useRef(false);
   return <article className="card" data-card-id={card.id} draggable={draggableCard}
     onPointerDown={e=>{dragBlocked.current=e.target instanceof Element&&!!e.target.closest('button,input,textarea,select,a,dialog,summary,label,[contenteditable]');}}
     onDragStart={e=>{if(!draggableCard||dragBlocked.current){e.preventDefault();return;}onDragCard(e);}}> 
     {!editing && <div className="card-heading"><p className="card-body">{card.text}</p>
+      {canMerge && <button className="card-merge-button" type="button" aria-label="Объединить карточки"
+        title="Объединить карточки" aria-expanded={merging} onClick={()=>setMerging(value=>!value)}>
+        <svg className="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 5h3a5 5 0 0 1 4 2l3 4a3 3 0 0 0 2.4 1H20M4 19h3a5 5 0 0 0 4-2l3-4m3-4 3 3-3 3"/>
+        </svg>
+      </button>}
       {canEdit && <button className="pencil" type="button" aria-label="Редактировать карточку" title="Редактировать карточку"
         aria-expanded={editing} onClick={()=>setEditing(!editing)}><svg className="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20H4v-8L15 1l8 8-11 11ZM12 4l8 8"/></svg></button>}
     </div>}
@@ -568,11 +630,9 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
       <p className="card-body">{part.text}</p>
       <p className="muted byline">{part.author||'Анонимно'}</p>
     </div>)}
-    {canGroup && !editing && (board.cards.length>1 || !!card.merged?.length) && <div className="card-group-tools">
-      {board.cards.length>1 && <button type="button" aria-expanded={merging}
-        onClick={()=>setMerging(value=>!value)}>Объединить</button>}
+    {canGroup && !editing && ((canMerge && merging) || !!card.merged?.length) && <div className="card-group-tools">
       {!!card.merged?.length && <button type="button" onClick={()=>act(()=>update('cardSplit'))}>Разъединить</button>}
-      {merging && board.cards.length>1 && <Form label="Подтвердить" onSave={async data=>{
+      {merging && canMerge && <Form label="Подтвердить" onSave={async data=>{
         await update('cardMerge',{source:data.source});
         setMerging(false);
       }}>
