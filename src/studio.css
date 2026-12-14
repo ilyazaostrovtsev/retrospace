@@ -218,7 +218,7 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 
 
 .home-board-link p .studio-icon { margin-inline-start:auto; }
-.workspace .timer > :is(button, span):has(> .studio-icon),
+.workspace .timer > span:has(> .studio-icon),
 .home-tools button:has(> .studio-icon),
 .compact-add summary:has(> .studio-icon) { display:inline-flex;align-items:center;gap:4px; }
 
@@ -299,8 +299,23 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .board-danger button:hover { background:var(--soft); }
 .board-danger button:nth-last-child(-n+2) { color:var(--danger); }
 
-.workspace .timer .timer-launch { border-radius:999px;background:var(--soft);color:var(--accent);padding:6px 12px; }
-.workspace .timer .timer-control { display:grid;place-items:center;padding:0;width:34px;height:34px; }
+.workspace .timer > button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  min-height:34px;
+  padding:0 8px;
+  line-height:1.2;
+}
+.workspace .timer > button:focus-visible { outline-offset:-1px; }
+.workspace .timer > .timer-launch {
+  padding-inline:12px;
+  border-radius:999px;
+  background:var(--soft);
+  color:var(--accent);
+}
+.workspace .timer > .timer-control { width:34px;height:34px;padding:0; }
 .timer-start-dialog {
   position:fixed;
   inset:auto;
