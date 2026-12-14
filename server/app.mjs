@@ -201,8 +201,8 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     const user = requiredUser(request);
     return db.prepare('SELECT b.* FROM boards b JOIN members m ON m.board=b.id WHERE m.user=? ORDER BY b.rowid DESC')
       .all(user.id).map(row => {
-        const { title, stage } = JSON.parse(row.data);
-        return { id: row.id, title, stage, own: row.owner === user.id };
+        const { title, stage, archived } = JSON.parse(row.data);
+        return { id: row.id, title, stage, own: row.owner === user.id, archived: archived === true };
       });
   });
   app.post('/api/boards', async (request, reply) => {

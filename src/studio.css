@@ -286,3 +286,39 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .workspace .card .reactions > .more-reactions-button:hover::before,
 .workspace .card .reactions > .more-reactions-button:has(+ dialog[open])::before { background:var(--soft); }
 .workspace .card .reactions > .more-reactions-button > .studio-icon { position:relative; }
+
+.workspace .card-actions-trigger,
+.workspace .card .reactions > .more-reactions-button { color:var(--ink); }
+.workspace .card-actions-trigger > .studio-icon,
+.workspace .card .reactions > .more-reactions-button > .studio-icon { stroke-width:2.8; }
+.archive-toggle { display:inline-flex;align-items:center;gap:4px;padding:6px 8px; }
+.archive-toggle[aria-pressed=true] { border-color:var(--accent);color:var(--accent); }
+
+.settings-drawer .board-danger { display:grid;gap:4px;justify-items:start; }
+.board-danger button { display:flex;align-items:center;gap:8px;padding:5px 8px;background:transparent;border-color:transparent;text-align:start; }
+.board-danger button:hover { background:var(--soft); }
+.board-danger button:nth-last-child(-n+2) { color:var(--danger); }
+
+.workspace .timer .timer-launch { border-radius:999px;background:var(--soft);color:var(--accent);padding:6px 12px; }
+.workspace .timer .timer-control { display:grid;place-items:center;padding:0;width:34px;height:34px; }
+.timer-start-dialog {
+  position:fixed;
+  inset:auto;
+  margin:0;
+  width:min(270px,calc(100vw - 16px));
+  max-height:calc(100dvh - 16px);
+  padding:0;
+  overflow:auto;
+  color:var(--ink);
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:8px;
+  box-shadow:0 6px 20px rgb(0 0 0 / 24%);
+}
+.timer-start-dialog::backdrop { background:transparent; }
+.timer-start-body { padding:16px; }
+.timer-start-body h2 { margin:0 0 12px; }
+.workspace .timer .timer-start-body fieldset { display:grid;grid-template-columns:1fr auto;gap:8px; }
+.timer-start-body label { grid-column:1/-1;margin-bottom:8px; }
+.workspace .timer .timer-start-body input { width:80px;padding:8px; }
+.timer-start-body button:first-of-type { justify-self:end; }

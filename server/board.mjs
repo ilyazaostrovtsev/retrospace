@@ -42,7 +42,7 @@ export function snapshot(row, user, names, now = Date.now()) {
   const votesUsed = usedVotes(b, user);
   return {
     defaultEmoji: b.defaultEmoji ?? '👍', boardTheme: b.boardTheme ?? null, timerTone: b.timerTone ?? 'chime', timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
-    deadline: b.deadline, pausedMs: b.pausedMs ?? null, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
+    archived: b.archived === true, deadline: b.deadline, pausedMs: b.pausedMs ?? null, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
     id: row.id, own, isOwner, members: isOwner ? [...names].filter(([id])=>id!==row.owner).map(([id,name])=>({id,name,facilitator:(b.facilitators??[]).includes(id)})) : [], now, votesUsed, columnVersion: b.columnVersion ?? 0,
     accents: b.columns.map((_, index) => b.accents?.[index] ?? accents[index % accents.length]),
     publicKey: own ? b.publicKey ?? null : null,
@@ -95,8 +95,24 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     return record;
   };
   let label;
-  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'boardTheme', 'facilitator', 'defaultEmoji'].includes(input.type), 'Ретроспектива завершена', 409);
+  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'boardTheme', 'facilitator', 'defaultEmoji', 'resetVotes', 'archive', 'clearCards'].includes(input.type), 'Ретроспектива завершена', 409);
   switch (input.type) {
+    case 'resetVotes':
+      demand(owner === user, 'Действие доступно только владельцу доски', 403);
+      for (const card of b.cards.flatMap(partsOf)) card.voters = [];
+      label = 'Все голоса сброшены';
+      break;
+    case 'archive':
+      demand(owner === user, 'Действие доступно только владельцу доски', 403);
+      demand(typeof input.enabled === 'boolean');
+      b.archived = input.enabled;
+      label = b.archived ? 'Доска архивирована' : 'Доска возвращена из архива';
+      break;
+    case 'clearCards':
+      demand(owner === user, 'Действие доступно только владельцу доски', 403);
+      b.cards = [];
+      label = 'Все карточки удалены';
+      break;
     case 'stageConfig': {
       facilitator();
       demand(Array.isArray(input.enabledStages) && input.enabledStages.every(s => stages.includes(s)) && new Set(input.enabledStages).size === input.enabledStages.length);
