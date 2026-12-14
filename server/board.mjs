@@ -13,6 +13,9 @@ const englishTemplateColumns = {
 const stages = ['collect', 'discuss', 'vote', 'actions', 'done'];
 const emoji = ['👍', '💜', '🎉', '🌚', '😂', '🔥', '❤️', '👏', '🤔', '😢', '😡', '👎', '🚀', '👀', '💯', '🙌'];
 const accents = ['violet', 'green', 'blue', 'amber', 'rose'];
+const boardThemes = ['light','dark','sunset','forest','ocean','twilight','sand','aurora'];
+const timerTones = ['chime','soft','bell','loud'];
+const validStages = value => Array.isArray(value) && value.every(stage=>stages.includes(stage)) && new Set(value).size === value.length;
 export const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const demand = (yes, message = 'Недопустимое действие', status = 400) => {
   if (!yes) throw fail(status, message);
@@ -24,10 +27,30 @@ export function string(value, max) {
 export function createBoard(input) {
   demand(input.template === 'custom' || Object.hasOwn(templates, input.template), 'Выберите шаблон');
   if(input.template === 'custom') demand(Array.isArray(input.columns) && input.columns.length >= 1 && input.columns.length <= 12, 'От 1 до 12 колонок');
-  return {
+  const board = {
     title: string(input.title, 100), columns: input.template === 'custom' ? input.columns.map(c=>string(c,60)) : [...(input.locale === 'en' ? englishTemplateColumns[input.template] : templates[input.template].columns)],
     cards: [], actions: [], history: [], stage: 'collect', hidden: true, anonymous: false,
     deadline: null, budget: 5, revision: 0
+  };
+  if (input.settings === undefined) return board;
+  const settings = input.settings;
+  demand(input.template === 'custom' && settings && typeof settings === 'object' && !Array.isArray(settings));
+  demand(Array.isArray(settings.accents) && settings.accents.length === board.columns.length &&
+    settings.accents.every(accent=>accents.includes(accent)), 'Выберите цвет колонки');
+  demand(validStages(settings.enabledStages));
+  demand(settings.boardTheme === null || boardThemes.includes(settings.boardTheme), 'Неизвестная тема');
+  demand(timerTones.includes(settings.timerTone) && typeof settings.timerSound === 'boolean');
+  demand(emoji.includes(settings.defaultEmoji), 'Выберите реакцию');
+  demand(Number.isInteger(settings.budget) && settings.budget >= 1 && settings.budget <= 20);
+  demand(typeof settings.anonymous === 'boolean');
+
+  const enabledStages = stages.filter(stage=>settings.enabledStages.includes(stage));
+  const stage = enabledStages[0] ?? 'collect';
+  return {
+    ...board, enabledStages, stage, hidden: stage === 'collect',
+    accents: [...settings.accents], boardTheme: settings.boardTheme, timerTone: settings.timerTone,
+    timerSound: settings.timerSound, defaultEmoji: settings.defaultEmoji,
+    budget: settings.budget, anonymous: settings.anonymous
   };
 }
 
@@ -115,7 +138,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       break;
     case 'stageConfig': {
       facilitator();
-      demand(Array.isArray(input.enabledStages) && input.enabledStages.every(s => stages.includes(s)) && new Set(input.enabledStages).size === input.enabledStages.length);
+      demand(validStages(input.enabledStages));
       b.enabledStages = stages.filter(s => input.enabledStages.includes(s));
       if (!b.enabledStages.includes(b.stage)) {
         b.stage = b.enabledStages[0] ?? 'collect';
@@ -217,13 +240,13 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       break;
     case 'boardTheme':
       facilitator();
-      demand(input.theme === null || ['light','dark','sunset','forest','ocean','twilight','sand','aurora'].includes(input.theme), 'Неизвестная тема');
+      demand(input.theme === null || boardThemes.includes(input.theme), 'Неизвестная тема');
       b.boardTheme = input.theme;
       label = 'Изменено оформление доски';
       break;
     case 'timerTone':
       facilitator();
-      demand(['chime','soft','bell','loud'].includes(input.tone));
+      demand(timerTones.includes(input.tone));
       b.timerTone = input.tone;
       label = 'Изменён сигнал таймера';
       break;

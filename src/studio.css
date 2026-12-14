@@ -402,3 +402,7 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
   .studio-dashboard-tools { flex-wrap:wrap;gap:8px; }
   .studio-search { flex-basis:100%;max-width:none; }
 }
+
+.save-board-template summary { cursor:pointer;font-weight:650; }
+.save-board-template form { margin-top:.75rem; }
+.save-board-template [role=status] { color:var(--accent); }
