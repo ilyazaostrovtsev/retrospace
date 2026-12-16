@@ -304,6 +304,67 @@ function useTimerSound(deadline:number|null, now:number, shared:boolean, tone:Ti
   return { enabled, unlock };
 }
 
+function BoardTimer({board,clock,change,act}:{
+  board:Board; clock:number; change:Change; act:(work:()=>Promise<unknown>)=>void;
+}) {
+  const {t} = useLocale();
+  const timerDialog = useRef<HTMLDialogElement>(null);
+  const [tick,setTick] = useState(0);
+  const now = Date.now()+clock;
+  const sound = useTimerSound(board.deadline,now,board.timerSound,board.timerTone);
+  const remaining = Math.max(0,Math.ceil((board.pausedMs ?? ((board.deadline??0)-now))/1000));
+  const running=!!board.deadline && remaining>0;
+  const paused=!!board.pausedMs;
+  const formatted = String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');
+
+  // Wake only when the displayed second changes, including after a throttled background tab.
+  useEffect(()=>{
+    if(!board.deadline || paused || !running)return;
+    const next = board.deadline-clock-(remaining-1)*1000;
+    const timer = window.setTimeout(()=>setTick(n=>n+1),Math.max(1,next-Date.now()));
+    return ()=>window.clearTimeout(timer);
+  },[board.deadline,clock,paused,running,remaining,tick]);
+
+  return (
+    <div className="timer" data-running={running} data-paused={paused}><span>{t("Таймер")}</span><strong data-urgent={running && remaining<=30}>{formatted}</strong>
+      {board.own && <button type="button" aria-pressed={board.timerSound} disabled={board.stage==='done'} onClick={()=>act(async()=>{if(!board.timerSound) void sound.unlock().catch(()=>{}); await change({type:'timerSound',enabled:!board.timerSound});})}><StudioIcon name={board.timerSound?"bell":"bellOff"}/>{t("Звук всем")}</button>}
+      {!board.own && board.timerSound && <span className="muted"><StudioIcon name="bell"/>{t("Звук включён ведущим")}</span>}
+      {board.timerSound && !sound.enabled && <button type="button" title={t("Разрешить браузеру воспроизвести сигнал окончания таймера в этой вкладке")} onClick={()=>act(sound.unlock)}>{t("Включить звук у себя")}</button>}
+      {board.own && board.stage!=='done' && (!running && !paused ? <>
+        <button type="button" className="timer-launch" aria-haspopup="dialog" onClick={event=>{
+          const dialog = timerDialog.current;
+          if(!dialog || dialog.open)return;
+          const anchor = event.currentTarget.getBoundingClientRect();
+          dialog.showModal();
+          const {width,height} = dialog.getBoundingClientRect();
+          const below = anchor.bottom + 8;
+          dialog.style.left = Math.max(8,Math.min(anchor.left,window.innerWidth-width-8))+'px';
+          dialog.style.top = Math.max(8,below+height<=window.innerHeight-8?below:anchor.top-height-8)+'px';
+        }}><StudioIcon name="play"/>{t("Запустить таймер")}</button>
+        <dialog ref={timerDialog} className="timer-start-dialog" aria-label={t("Запустить таймер")}
+          onClick={event=>{if(event.target===event.currentTarget)event.currentTarget.close();}}>
+          <div className="timer-start-body">
+            <h2>{t("Запустить таймер")}</h2>
+            <Form label={t("Запустить")} onSave={async data=>{
+              await change({type:'timer',seconds:Number(data.minutes)*60});
+              timerDialog.current?.close();
+            }}>
+              <label>{t("Длительность, минуты")}<input autoFocus name="minutes" type="number" min="1" max="120" defaultValue="5" required/></label>
+              <button type="button" onClick={()=>timerDialog.current?.close()}>{t("Отмена")}</button>
+            </Form>
+          </div>
+        </dialog>
+      </> : <>
+        <button type="button" className="timer-control" aria-label={t(paused?"Продолжить":"Пауза")}
+          title={t(paused?"Продолжить":"Пауза")} onClick={()=>act(()=>change({type:paused?'timerResume':'timerPause'}))}>
+          <StudioIcon name={paused?"play":"pause"}/>
+        </button>
+        <button type="button" className="timer-control" aria-label={t("Стоп")} title={t("Стоп")}
+          onClick={()=>act(()=>change({type:'timer',seconds:0}))}><StudioIcon name="stop"/></button>
+      </>)}</div>
+  );
+}
+
 function AccentSelect({value='violet'}:{value?:keyof typeof accents}) {
   const { t } = useLocale();
   return <label>{t("Цвет")}<select name="accent" defaultValue={value}>
@@ -347,7 +408,6 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const [settings,setSettings] = useState(false);
   const [templateSaved,setTemplateSaved] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
-  const timerDialog = useRef<HTMLDialogElement>(null);
   useEffect(()=>{ const dialog=drawer.current; if(settings && dialog && !dialog.open) dialog.showModal(); else if(!settings && dialog?.open) dialog.close(); },[settings,board?.own]);
   const [drag,setDrag]=useState<{kind:'column'|'card';column:number;id?:string;version:number}|null>(null);
   const [dropTarget,setDropTarget]=useState<number|null>(null);
@@ -398,14 +458,11 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     positions.current=next;
   },[board,sort]);
   const [tab,setTab] = useState<'board'|'actions'|'history'>('board');
-  const [tick,setTick] = useState(Date.now);
   const [clock,setClock] = useState(0);
-  const sound = useTimerSound(board?.deadline ?? null,tick+clock,board?.timerSound ?? false,board?.timerTone ?? 'chime');
   const path = '/boards/'+encodeURIComponent(id);
   const accept = (data:Board) => {
     const received=Date.now();
     setClock(data.now-received);
-    setTick(received);
     setBoard(previous=>previous && previous.revision>data.revision ? previous : data);
   };
 
@@ -443,12 +500,10 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     void refresh();
     connect();
     const poll=window.setInterval(()=>{ if(socket?.readyState!==WebSocket.OPEN) void refresh(); },8000);
-    const ticker=window.setInterval(()=>setTick(Date.now()),250);
     return ()=>{
       active=false;
       window.clearTimeout(retry);
       window.clearInterval(poll);
-      window.clearInterval(ticker);
       socket?.close();
     };
   },[id,path]);
@@ -466,10 +521,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const canGroup = canGroupCards(board);
   const canMoveCards = board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage);
   const online = board.online?.filter(participant=>focus || !participant.self) ?? [];
-  const remaining = Math.max(0, Math.ceil((board.pausedMs ?? ((board.deadline??0) - tick - clock))/1000));
-  const running=!!board.deadline && remaining>0;
-  const paused=!!board.pausedMs;
-  const formatted = String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');
+
 
   return <>
     <div className="board-heading"><div className="board-heading-title"><a href="#" className="muted back-link"><StudioIcon name="left"/>{" "+t("Все доски")}</a>
@@ -589,42 +641,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
           aria-pressed={board.stage===key} disabled={!board.own || board.stage===key}
           onClick={()=>act(()=>change({type:'stage',stage:key}))}>{t(title)}</button>)}
       </div></div>}
-      <div className="timer" data-running={running} data-paused={paused}><span>{t("Таймер")}</span><strong data-urgent={running && remaining<=30}>{formatted}</strong>
-        {board.own && <button type="button" aria-pressed={board.timerSound} disabled={board.stage==='done'} onClick={()=>act(async()=>{if(!board.timerSound) void sound.unlock().catch(()=>{}); await change({type:'timerSound',enabled:!board.timerSound});})}><StudioIcon name={board.timerSound?"bell":"bellOff"}/>{t("Звук всем")}</button>}
-        {!board.own && board.timerSound && <span className="muted"><StudioIcon name="bell"/>{t("Звук включён ведущим")}</span>}
-        {board.timerSound && !sound.enabled && <button type="button" title={t("Разрешить браузеру воспроизвести сигнал окончания таймера в этой вкладке")} onClick={()=>act(sound.unlock)}>{t("Включить звук у себя")}</button>}
-        {board.own && board.stage!=='done' && (!running && !paused ? <>
-          <button type="button" className="timer-launch" aria-haspopup="dialog" onClick={event=>{
-            const dialog = timerDialog.current;
-            if(!dialog || dialog.open)return;
-            const anchor = event.currentTarget.getBoundingClientRect();
-            dialog.showModal();
-            const {width,height} = dialog.getBoundingClientRect();
-            const below = anchor.bottom + 8;
-            dialog.style.left = Math.max(8,Math.min(anchor.left,window.innerWidth-width-8))+'px';
-            dialog.style.top = Math.max(8,below+height<=window.innerHeight-8?below:anchor.top-height-8)+'px';
-          }}><StudioIcon name="play"/>{t("Запустить таймер")}</button>
-          <dialog ref={timerDialog} className="timer-start-dialog" aria-label={t("Запустить таймер")}
-            onClick={event=>{if(event.target===event.currentTarget)event.currentTarget.close();}}>
-            <div className="timer-start-body">
-              <h2>{t("Запустить таймер")}</h2>
-              <Form label={t("Запустить")} onSave={async data=>{
-                await change({type:'timer',seconds:Number(data.minutes)*60});
-                timerDialog.current?.close();
-              }}>
-                <label>{t("Длительность, минуты")}<input autoFocus name="minutes" type="number" min="1" max="120" defaultValue="5" required/></label>
-                <button type="button" onClick={()=>timerDialog.current?.close()}>{t("Отмена")}</button>
-              </Form>
-            </div>
-          </dialog>
-        </> : <>
-          <button type="button" className="timer-control" aria-label={t(paused?"Продолжить":"Пауза")}
-            title={t(paused?"Продолжить":"Пауза")} onClick={()=>act(()=>change({type:paused?'timerResume':'timerPause'}))}>
-            <StudioIcon name={paused?"play":"pause"}/>
-          </button>
-          <button type="button" className="timer-control" aria-label={t("Стоп")} title={t("Стоп")}
-            onClick={()=>act(()=>change({type:'timer',seconds:0}))}><StudioIcon name="stop"/></button>
-        </>)}</div>
+      <BoardTimer {...{board,clock,change,act}}/>
     </section>
     {err && <p className="error" role="alert">{t(err)} <button onClick={()=>setErr('')}>{t("Закрыть")}</button></p>}
     <nav className="tabs" aria-label={t("Разделы доски")}>
