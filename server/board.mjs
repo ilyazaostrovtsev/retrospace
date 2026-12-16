@@ -118,7 +118,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     return record;
   };
   let label;
-  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'boardTheme', 'facilitator', 'defaultEmoji', 'resetVotes', 'archive', 'clearCards'].includes(input.type), 'Ретроспектива завершена', 409);
+  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'boardTheme', 'facilitator', 'defaultEmoji', 'resetVotes', 'archive', 'clearCards', 'clearHistory'].includes(input.type), 'Ретроспектива завершена', 409);
   switch (input.type) {
     case 'resetVotes':
       demand(owner === user, 'Действие доступно только владельцу доски', 403);
@@ -130,6 +130,10 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       demand(typeof input.enabled === 'boolean');
       b.archived = input.enabled;
       label = b.archived ? 'Доска архивирована' : 'Доска возвращена из архива';
+      break;
+    case 'clearHistory':
+      demand(owner === user, 'Действие доступно только владельцу доски', 403);
+      b.history = [];
       break;
     case 'clearCards':
       demand(owner === user, 'Действие доступно только владельцу доски', 403);

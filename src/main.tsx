@@ -761,7 +761,11 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
         <label>{t("Ответственный")}<input name="responsible" required maxLength={80}/></label>
       </Form></div>}
     </section>}
-    {tab==='history' && <section className="panel records"><h2>{t("История встречи")}</h2>
+    {tab==='history' && <section className="panel records">
+      <div className="history-heading">
+        <h2>{t("История встречи")}</h2>
+        {board.isOwner && board.history.length>0 && <ClearHistory change={change}/>}
+      </div>
       {!board.history.length && <p className="muted">{t("Событий пока нет.")}</p>}
       {board.history.map(h=><article key={h.id}><time dateTime={new Date(h.at).toISOString()}>{new Date(h.at).toLocaleString(locale)}</time> {t(h.label)}</article>)}
     </section>}
@@ -769,6 +773,19 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
 }
 
 const canGroupCards = (board:Board) => board.own && !board.hidden && board.stage!=='done';
+
+function ClearHistory({change}:{change:Change}) {
+  const {t} = useLocale();
+  const [confirming,setConfirming] = useState(false);
+  return <>
+    <button type="button" className="danger" onClick={()=>setConfirming(true)}>
+      <StudioIcon name="trash"/>{t("Очистить историю")}
+    </button>
+    {confirming && <DeleteDialog
+      prompt={t("Удалить всю историю этой доски для всех участников? Это действие нельзя отменить.")}
+      onClose={()=>setConfirming(false)} onDelete={()=>change({type:'clearHistory'})}/>}
+  </>;
+}
 
 function DeleteDialog({prompt,onClose,onDelete}:{
   prompt:string; onClose:()=>void; onDelete:()=>Promise<unknown>;

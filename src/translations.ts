@@ -51,6 +51,8 @@ export const english: Readonly<Record<string, string>> = {
   "Имена авторов скрыты": "Author names are hidden",
   "Имя": "Name",
   "История": "History",
+  "Очистить историю": "Clear history",
+  "Удалить всю историю этой доски для всех участников? Это действие нельзя отменить.": "Delete this board’s entire history for everyone? This cannot be undone.",
   "История встречи": "Meeting history",
   "Карточек пока нет.": "No cards yet.",
   "Карточка для объединения": "Card to merge",

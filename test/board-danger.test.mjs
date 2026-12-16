@@ -36,3 +36,23 @@ test('only the owner can reset votes, archive, or clear a board', () => {
   assert.equal(view().actions.length,1);
   assert.equal(view().columns.length,3);
 });
+
+test('only the owner can clear history, including after the meeting ends', () => {
+  const board = createBoard({title:'Retro',template:'classic'});
+  const apply = (input, actor='owner') => mutate(board,input,actor,'owner');
+  apply({type:'facilitator',id:'helper',enabled:true});
+  apply({type:'cardAdd',column:0,text:'Keep'});
+  apply({type:'stage',stage:'actions'});
+  apply({type:'actionAdd',text:'Follow up',responsible:'Owner'});
+  apply({type:'stage',stage:'done'});
+  const before = structuredClone(board);
+  assert.ok(before.history.length);
+  for (const actor of ['member','helper']) {
+    assert.throws(()=>apply({type:'clearHistory'},actor),{statusCode:403});
+    assert.deepEqual(board,before);
+  }
+  apply({type:'clearHistory'});
+  assert.deepEqual(board,{...before,history:[],revision:before.revision+1});
+  apply({type:'actionToggle',id:board.actions[0].id});
+  assert.equal(board.history.length,1);
+});

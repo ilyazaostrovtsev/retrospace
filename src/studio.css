@@ -466,3 +466,7 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 @media(max-width:540px) {
   .agreement-meta button { width:100%; }
 }
+
+.history-heading { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.6rem;margin-bottom:.75rem; }
+.workspace .history-heading h2 { margin:0; }
+.history-heading > button { display:inline-flex;align-items:center;gap:.4rem; }
