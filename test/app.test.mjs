@@ -194,3 +194,22 @@ test('выборочная копия сохраняет порядок и цв�
   await f.change({type:'columnMove',column:2,destination:0,columnVersion:source.columnVersion});
   await copy({columnIndices:[2]},409);
 });
+
+test('участник и гость удаляют свои карточки, но не чужие', async t => {
+  const f = await fixture(t);
+  const member = f.cookie(await f.register('member',{invite:await f.issue()}));
+  const {publicKey} = (await f.change({type:'public',enabled:true})).json();
+  const guest = f.cookie(await f.expect(200,'POST','/guest',{id:f.id,key:publicKey}));
+  const add = async token => (await f.change({type:'cardAdd',column:0,text:'Моя'},token)).json().cards.at(-1).id;
+  const remove = (id,token,status=200) => f.change({type:'cardRemove',id},token,status);
+  const first = await add(member);
+  await remove(first,guest,404);
+  assert.deepEqual((await remove(first,member)).json().cards,[]);
+  const second = await add(member);
+  const third = await add(guest);
+  await f.change({type:'stage',stage:'discuss'});
+  await remove(second,guest,403);
+  await remove(third,member,403);
+  await remove(second,member);
+  assert.deepEqual((await remove(third,guest)).json().cards,[]);
+});

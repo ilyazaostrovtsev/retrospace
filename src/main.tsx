@@ -764,6 +764,20 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
 
 const canGroupCards = (board:Board) => board.own && !board.hidden && board.stage!=='done';
 
+function DeleteCardDialog({prompt,onClose,onDelete}:{
+  prompt:string; onClose:()=>void; onDelete:()=>Promise<unknown>;
+}) {
+  const {t} = useLocale();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(()=>{ dialog.current?.showModal(); },[]);
+  return <dialog ref={dialog} className="home-dialog card-delete-dialog" aria-label={prompt} onClose={onClose}>
+    <strong>{prompt}</strong>
+    <Form label={t("Удалить")} onSave={onDelete}>
+      <button type="button" onClick={()=>dialog.current?.close()}>{t("Отмена")}</button>
+    </Form>
+  </dialog>;
+}
+
 function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;change:Change;act:(work:()=>Promise<unknown>)=>void;onDragCard:(e:import("react").DragEvent<HTMLElement>)=>void}) {
   const { t } = useLocale();
   const update = (type:string, extra:object={})=>change({type,id:card.id,...extra});
@@ -805,10 +819,10 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
   const reactionDialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{if(board.hidden || board.stage==='done') reactionDialog.current?.close();},[board.hidden,board.stage]);
   const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
-  const removeCard = () => {
-    const prompt = card.merged?.length ? t("Удалить все карточки в группе?") : t("Удалить карточку?");
-    if(confirm(prompt)) act(()=>update("cardRemove"));
-  };
+  const [deleting,setDeleting] = useState(false);
+  useEffect(()=>{ if(!canEdit) setDeleting(false); },[canEdit]);
+  const removeCard = () => setDeleting(true);
+  const deletePrompt = card.merged?.length ? t("Удалить все карточки в группе?") : t("Удалить карточку?");
   const draggableCard=(canEdit||canMerge)&&!editing&&board.stage!=='done';
   const dragBlocked=useRef(false);
   return <article className="card" data-card-id={card.id} draggable={draggableCard}
@@ -882,6 +896,8 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
         <textarea name="text" aria-label={t("Комментарий")} required maxLength={1000}/>
       </Form>}
     </div>}
+    {canEdit && deleting && <DeleteCardDialog prompt={deletePrompt}
+      onClose={()=>setDeleting(false)} onDelete={()=>update("cardRemove")}/>}
     {canEdit && editing && <div className="card-edit">
       <Form label={t("Сохранить")} compact onSave={async data=>{
         await update('cardEdit',{text:data.text,column:Number(data.column)});

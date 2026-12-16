@@ -447,3 +447,7 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .copy-columns .check { overflow-wrap:anywhere;min-height:1.75rem; }
 .copy-columns input { flex:none;accent-color:var(--accent); }
 .copy-columns .check:last-child { border-top:1px solid var(--line);padding-top:.65rem; }
+
+.workspace .card-delete-dialog { width:min(340px,calc(100% - 24px));padding:18px; }
+.card-delete-dialog fieldset { grid-template-columns:1fr 1fr;margin-top:16px; }
+.card-delete-dialog button.primary { color:var(--danger);background:var(--surface);border-color:currentColor; }
