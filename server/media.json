@@ -1,0 +1,14 @@
+{
+  "scenes": {
+    "alpine": ["Альпы", 196], "dunes": ["Дюны", 26],
+    "aurora": ["Полярное сияние", 162], "lagoon": ["Лагуна", 184],
+    "orchid": ["Орхидея", 297], "ember": ["Огненный закат", 9],
+    "glacier": ["Ледник", 226], "grove": ["Роща", 101],
+    "orbit": ["Орбита", 258], "dawn": ["Рассвет", 343]
+  },
+  "gifs": {
+    "love": "Любовь", "yay": "Ура", "wow": "Ого", "cool": "Круто",
+    "wink": "Подмигивание", "sleep": "Сон", "oops": "Упс", "angry": "Злость"
+  },
+  "hosts": ["media.giphy.com","media0.giphy.com","media1.giphy.com","media2.giphy.com","media3.giphy.com","media4.giphy.com","media.tenor.com","c.tenor.com"]
+}

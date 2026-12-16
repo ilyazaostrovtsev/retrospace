@@ -470,3 +470,42 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .history-heading { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.6rem;margin-bottom:.75rem; }
 .workspace .history-heading h2 { margin:0; }
 .history-heading > button { display:inline-flex;align-items:center;gap:.4rem; }
+
+:root[data-scene] body {
+  --accent:light-dark(hsl(var(--scene-hue) 72% 26%),hsl(var(--scene-hue) 76% 79%));
+  --on-accent:light-dark(#fff,#102030);
+  --surface:light-dark(hsl(var(--scene-hue) 40% 98%),hsl(var(--scene-hue) 32% 17%));
+  --soft:light-dark(hsl(var(--scene-hue) 35% 92%),hsl(var(--scene-hue) 30% 23%));
+  --line:light-dark(hsl(var(--scene-hue) 23% 78%),hsl(var(--scene-hue) 22% 35%));
+  background:var(--bg);
+  isolation:isolate;
+}
+:root[data-scene] body::before {
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:var(--scene-image) center/cover no-repeat;
+  opacity:.35;
+}
+:root[data-scene] .workspace .muted { color:color-mix(in srgb,var(--ink) 80%,var(--muted)); }
+.scene-tools,.gif-field,.gif-picker header { display:flex;gap:8px;align-items:center;flex-wrap:wrap; }
+.scene-grid,.gif-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+.scene-grid button,.workspace .gif-picker .gif-grid button {
+  display:grid;width:100%;height:auto;gap:5px;font-size:.78rem;padding:5px;line-height:1.35;
+}
+.scene-grid button[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--accent); }
+.scene-grid img,.gif-grid img { width:100%;aspect-ratio:2/1;object-fit:cover;border-radius:4px; }
+.gif-grid img { aspect-ratio:1.6; }
+.workspace .gif-field { grid-column:1/-1;min-width:0; }
+.workspace .gif-field .gif-trigger,.workspace .gif-field .gif-attach {
+  width:auto;height:auto;min-height:30px;font-size:.75rem;padding:4px 8px;line-height:1.2;
+}
+.workspace .card-compose .gif-field { grid-column:1; }
+.workspace .gif-field .gif-picker { width:min(390px,calc(100vw - 24px));padding:14px; }
+.gif-picker header { justify-content:space-between;margin-bottom:8px; }
+.gif-picker input,.gif-picker .gif-grid { margin-bottom:8px; }
+.gif-picker small { display:block;color:var(--muted);margin-top:6px; }
+.workspace .card .gif-player,.workspace .card-compose .gif-player {
+  display:block;border:0;padding:0;max-width:100%;width:fit-content;height:auto;
+  font-size:.8rem;margin:4px 0;background:var(--soft);overflow:hidden;
+}
+.gif-player img { display:block;max-width:100%;max-height:220px;object-fit:contain; }
+.workspace .gif-field .gif-player img { max-height:54px; }

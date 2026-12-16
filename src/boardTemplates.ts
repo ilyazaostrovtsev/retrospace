@@ -1,6 +1,7 @@
 export type TemplateSettings = {
   accents: string[];
   enabledStages: string[];
+  scene?: string;
   boardTheme: string | null;
   timerTone: string;
   timerSound: boolean;

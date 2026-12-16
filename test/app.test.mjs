@@ -213,3 +213,33 @@ test('участник и гость удаляют свои карточки, �
   await remove(second,member);
   assert.deepEqual((await remove(third,guest)).json().cards,[]);
 });
+
+test('shared scenes, private GIF cards and grouped comments', async t => {
+  const f = await fixture(t);
+  const member = f.cookie(await f.register('member',{invite:await f.issue()}));
+  await f.change({type:'background',scene:'orbit'},member,403);
+  await f.change({type:'background',scene:'../other'},f.owner,400);
+  const scene = (await f.change({type:'background',scene:'orbit'})).json().background;
+  assert.equal(scene.name,'orbit');
+  await f.expect(403,'POST',f.path+'/background',{},member);
+  await f.expect(400,'POST',f.path+'/background',{},f.owner);
+  const add = {type:'cardAdd',column:0,text:'',gif:'love'};
+  for (const gif of ['', 'https://example.com/a.gif','https://media.tenor.com/a.svg','http://media.giphy.com/a.gif']) {
+    await f.change({...add,gif},member,400);
+  }
+  const first=(await f.change(add,member)).json().cards[0];
+  const second=(await f.change({...add,text:'Hello',gif:'wow'})).json();
+  assert.equal(second.cards.length,1);
+  assert.equal(second.background.name,'orbit');
+  const id=second.cards[0].id;
+  await f.change({type:'stage',stage:'discuss'});
+  const gif='https://media.tenor.com/sample.gif';
+  await f.change({type:'comment',id:first.id,text:'',gif},member);
+  const group=(await f.change({type:'cardMerge',id,source:first.id})).json().cards[0];
+  assert.equal(group.merged[0].gif,'love');
+  assert.equal(group.comments[0].gif,gif);
+  await f.change({type:'cardSplit',id});
+  const edited=(await f.change({type:'cardEdit',column:0,id:first.id,text:'Updated',gif:''},member)).json();
+  assert.ok(!edited.cards.find(c=>c.id===first.id).gif);
+  assert.equal((await f.change({type:'background',scene:null})).json().background,null);
+});

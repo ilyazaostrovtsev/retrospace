@@ -1,3 +1,4 @@
+import media from './media.json' with {type:'json'};
 import { randomUUID } from 'node:crypto';
 
 export const templates = {
@@ -24,6 +25,26 @@ export function string(value, max) {
   demand(typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max, 'Проверьте длину поля');
   return value.trim();
 }
+function message(input, max) {
+  const gif = input.gif ?? '';
+  demand(typeof gif === 'string' && gif.length <= 1024);
+  if (gif && !Object.hasOwn(media.gifs,gif)) {
+    const url = URL.canParse(gif) && new URL(gif);
+    demand(url && url.origin === 'https://'+url.hostname && media.hosts.includes(url.hostname)
+      && !url.username && !url.password && /\.gif$/i.test(url.pathname), 'Нужна прямая ссылка на GIF с GIPHY или Tenor');
+  }
+  const empty = typeof input.text==='string' && !input.text.trim();
+  demand(!empty || gif,'Добавьте текст или GIF');
+  const text = empty ? '' : string(input.text,max);
+  return {text,gif:gif || null};
+}
+
+function scene(name) {
+  if(name == null) return null;
+  demand(typeof name==='string' && Object.hasOwn(media.scenes,name), 'Неизвестный фон');
+  return {name,hue:media.scenes[name][1]};
+}
+
 export function createBoard(input) {
   demand(input.template === 'custom' || Object.hasOwn(templates, input.template), 'Выберите шаблон');
   if(input.template === 'custom') demand(Array.isArray(input.columns) && input.columns.length >= 1 && input.columns.length <= 12, 'От 1 до 12 колонок');
@@ -47,7 +68,7 @@ export function createBoard(input) {
   const enabledStages = stages.filter(stage=>settings.enabledStages.includes(stage));
   const stage = enabledStages[0] ?? 'collect';
   return {
-    ...board, enabledStages, stage, hidden: stage === 'collect',
+    ...board, background:scene(settings.scene), enabledStages, stage, hidden: stage === 'collect',
     accents: [...settings.accents], boardTheme: settings.boardTheme, timerTone: settings.timerTone,
     timerSound: settings.timerSound, defaultEmoji: settings.defaultEmoji,
     budget: settings.budget, anonymous: settings.anonymous
@@ -64,7 +85,7 @@ export function snapshot(row, user, names, now = Date.now()) {
   const own = isOwner || (b.facilitators ?? []).includes(user);
   const votesUsed = usedVotes(b, user);
   return {
-    defaultEmoji: b.defaultEmoji ?? '👍', boardTheme: b.boardTheme ?? null, timerTone: b.timerTone ?? 'chime', timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
+    background:b.background ?? null, defaultEmoji: b.defaultEmoji ?? '👍', boardTheme: b.boardTheme ?? null, timerTone: b.timerTone ?? 'chime', timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
     archived: b.archived === true, deadline: b.deadline, pausedMs: b.pausedMs ?? null, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
     id: row.id, own, isOwner, members: isOwner ? [...names].filter(([id])=>id!==row.owner).map(([id,name])=>({id,name,facilitator:(b.facilitators??[]).includes(id)})) : [], now, votesUsed, columnVersion: b.columnVersion ?? 0,
     accents: b.columns.map((_, index) => b.accents?.[index] ?? accents[index % accents.length]),
@@ -73,13 +94,13 @@ export function snapshot(row, user, names, now = Date.now()) {
       const parts = partsOf(card);
       const voters = parts.flatMap(part => part.voters);
       return {
-        id: card.id, text: card.text, column: card.column, mine: parts.every(part => part.by === user),
+        id: card.id, text: card.text, ...(card.gif && {gif:card.gif}), column: card.column, mine: parts.every(part => part.by === user),
         author: b.anonymous ? null : names.get(card.by) ?? null, voted: voters.includes(user), ownVotes: voters.filter(id => id === user).length,
         votes: !b.hidden && (b.enabledStages?.length === 0 || ['actions', 'done'].includes(b.stage)) ? voters.length : null,
         merged: parts.slice(1).map(part => ({
-          id: part.id, text: part.text, author: b.anonymous ? null : names.get(part.by) ?? null
+          id: part.id, text: part.text, ...(part.gif && {gif:part.gif}), author: b.anonymous ? null : names.get(part.by) ?? null
         })),
-        comments: parts.flatMap(part => part.comments).map(c => ({ id: c.id, text: c.text, author: b.anonymous ? null : names.get(c.by) ?? null })),
+        comments: parts.flatMap(part => part.comments).map(c => ({ id: c.id, text: c.text, ...(c.gif && {gif:c.gif}), author: b.anonymous ? null : names.get(c.by) ?? null })),
         reactions: emoji.map(e => {
           const reactions = parts.flatMap(part => part.reactions[e] ?? []);
           return { emoji: e, count: reactions.length, mine: reactions.includes(user) };
@@ -118,7 +139,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     return record;
   };
   let label;
-  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'boardTheme', 'facilitator', 'defaultEmoji', 'resetVotes', 'archive', 'clearCards', 'clearHistory'].includes(input.type), 'Ретроспектива завершена', 409);
+  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'background', 'boardTheme', 'facilitator', 'defaultEmoji', 'resetVotes', 'archive', 'clearCards', 'clearHistory'].includes(input.type), 'Ретроспектива завершена', 409);
   switch (input.type) {
     case 'resetVotes':
       demand(owner === user, 'Действие доступно только владельцу доски', 403);
@@ -242,6 +263,11 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       b.defaultEmoji = input.emoji;
       label = 'Изменена основная реакция';
       break;
+    case 'background':
+      facilitator();
+      b.background = scene(input.scene);
+      label = 'Изменён фон доски';
+      break;
     case 'boardTheme':
       facilitator();
       demand(input.theme === null || boardThemes.includes(input.theme), 'Неизвестная тема');
@@ -299,7 +325,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       demand(b.enabledStages?.length === 0 || b.stage === 'collect', 'Карточки добавляются на этапе сбора', 409);
       demand(b.cards.flatMap(partsOf).length < 500, 'Достигнут лимит карточек', 409);
       b.cards.push({
-        id: randomUUID(), text: string(input.text, 2000), column: column(), by: user,
+        id: randomUUID(), ...message(input,2000), column: column(), by: user,
         comments: [], voters: [], reactions: Object.fromEntries(emoji.map(e => [e, []]))
       });
       label = 'Добавлена карточка';
@@ -336,7 +362,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     case 'cardEdit': {
       demand(b.enabledStages?.length === 0 || ['collect', 'discuss'].includes(b.stage), 'Редактирование карточек закрыто', 409);
       const card = editableCard();
-      card.text = string(input.text, 2000);
+      Object.assign(card,message({text:input.text,gif:input.gif === undefined ? card.gif : input.gif},2000));
       card.column = column();
       label = 'Изменена карточка';
       break;
@@ -352,7 +378,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       demand(!b.hidden, 'Карточки ещё скрыты', 409);
       const card = visibleCard();
       demand(card.comments.length < 100, 'Достигнут лимит комментариев', 409);
-      card.comments.push({ id: randomUUID(), text: string(input.text, 1000), by: user });
+      card.comments.push({ id: randomUUID(), ...message(input,1000), by: user });
       label = 'Добавлен комментарий';
       break;
     }

@@ -18,6 +18,10 @@ export function openDb(path) {
     CREATE TABLE IF NOT EXISTS boards (
       id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id), data TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS backgrounds (
+      board TEXT PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
+      image BLOB NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS members (
       board TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
       user TEXT NOT NULL REFERENCES users(id), PRIMARY KEY (board, user)

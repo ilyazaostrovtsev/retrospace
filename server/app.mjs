@@ -1,3 +1,4 @@
+import media from './media.json' with {type:'json'};
 import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import serveStatic from '@fastify/static';
@@ -22,6 +23,7 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
   const app = Fastify({ logger, bodyLimit: 16000, trustProxy: '127.0.0.1' });
   const sockets = new Set();
   const attempts = new Map();
+  const uploads = new Map();
   let activePasswords = 0;
   await app.register(websocket, { options: { maxPayload: 512 } });
 
@@ -82,6 +84,7 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());
     db.prepare('DELETE FROM invites WHERE expires<=?').run(Date.now());
     db.prepare('DELETE FROM guests WHERE expires<=?').run(Date.now());
+    for (const [key,entry] of uploads) if(entry.until<=Date.now()) uploads.delete(key);
     for (const [ip, entry] of attempts) if (entry.until <= Date.now()) attempts.delete(ip);
     for (const peer of sockets) {
       if (!canListen(peer) || !peer.alive) peer.ws.terminate();
@@ -100,7 +103,7 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
   app.addHook('onRequest', async (request, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff')
       .header('Referrer-Policy', 'no-referrer')
-      .header('Content-Security-Policy', `default-src 'self'; connect-src 'self' ${liveOrigin}; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
+      .header('Content-Security-Policy', `default-src 'self'; img-src 'self' ${media.hosts.map(host=>'https://'+host).join(' ')}; connect-src 'self' ${liveOrigin}; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
     if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.origin !== origin) {
       throw fail(403, 'Недопустимый источник запроса');
@@ -235,7 +238,7 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     const indices = source.columns.map((_,i)=>i).filter(i=>!selected || selected.includes(i));
     const board = createBoard({title:input.title,template:'custom',columns:indices.map(i=>source.columns[i])});
     board.accents = indices.map(i=>source.accents?.[i] ?? accents[i % accents.length]);
-    for (const key of ['defaultEmoji','enabledStages','boardTheme','timerTone','timerSound','budget','anonymous']) {
+    for (const key of ['background','defaultEmoji','enabledStages','boardTheme','timerTone','timerSound','budget','anonymous']) {
       if (source[key] !== undefined) board[key] = source[key];
     }
     board.stage = board.enabledStages?.[0] ?? 'collect';
@@ -254,12 +257,54 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     transaction(db, () => {
       db.prepare('INSERT INTO boards VALUES (?,?,?)').run(id,user.id,JSON.stringify(board));
       db.prepare('INSERT INTO members VALUES (?,?)').run(id,user.id);
+      if (board.background?.version) db.prepare('INSERT INTO backgrounds SELECT ?,image FROM backgrounds WHERE board=?').run(id,row.id);
     });
     return reply.code(201).send({id});
   });
   app.get('/api/boards/:id', async (request) => {
     const { row, user } = access(request, request.params.id);
     return view(row, user);
+  });
+  app.get('/api/boards/:id/background', async (request,reply)=>{
+    const {row} = access(request,request.params.id);
+    const data = db.prepare('SELECT image FROM backgrounds WHERE board=?').get(row.id);
+    if(!data) throw fail(404,'Фон не найден');
+    return reply.type('image/jpeg').send(Buffer.from(data.image));
+  });
+
+  // Existing HTTPS installations accept at most 32 KiB per request.
+  app.post('/api/boards/:id/background',{bodyLimit:32000},async request=>{
+    const {id} = request.params;
+    const {row,user} = access(request,id);
+    const board = JSON.parse(row.data);
+    const {offset,chunk,last,hue,token} = payload(request);
+    if(row.owner!==user && !board.facilitators?.includes(user)) throw fail(403,'Действие доступно ведущему');
+    if(typeof token!=='string' || !/^[0-9a-f]{32}$/.test(token) || typeof last!=='boolean' || !Number.isInteger(offset) || offset<0 || typeof chunk!=='string' || !chunk.length ||
+       chunk.length+offset>640000 || !/^[A-Za-z0-9+/]+=*$/.test(chunk) ||
+       !Number.isInteger(hue) || hue<0 || hue>359) throw fail(400,'Недопустимое изображение');
+    const key = id+':'+user+':'+token;
+    const previous = offset===0 ? '' : uploads.get(key)?.data;
+    if(previous?.length!==offset) throw fail(409,'Повторите загрузку');
+    const data = previous+chunk;
+    if(!last) {
+      if(uploads.size>=40 && !uploads.has(key)) throw fail(429,'Повторите загрузку');
+      uploads.set(key,{data,until:Date.now()+120000});
+      return {offset:data.length};
+    }
+    uploads.delete(key);
+    const image = Buffer.from(data,'base64');
+    if(image.length<100 || image.readUInt16BE(0)!==0xffd8 ||
+       image.readUInt16BE(image.length-2)!==0xffd9) throw fail(400,'Недопустимое изображение');
+    mutate(board,{type:'background',scene:null},user,row.owner);
+    board.background = {version:randomUUID(),hue};
+    row.data = JSON.stringify(board);
+    if(Buffer.byteLength(row.data)>1024*1024) throw fail(409,'Достигнут максимальный размер доски');
+    transaction(db,()=>{
+      db.prepare('INSERT OR REPLACE INTO backgrounds VALUES (?,?)').run(id,image);
+      db.prepare('UPDATE boards SET data=? WHERE id=?').run(row.data,id);
+    });
+    notify(id);
+    return view(row,user);
   });
   app.post('/api/boards/:id/change', async (request) => {
     const input = payload(request);
@@ -272,6 +317,7 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
       row.data = JSON.stringify(board);
       if (Buffer.byteLength(row.data) > 1024 * 1024) throw fail(409, 'Достигнут максимальный размер доски');
       db.prepare('UPDATE boards SET data=? WHERE id=?').run(row.data, id);
+      if (input.type === 'background') db.prepare('DELETE FROM backgrounds WHERE board=?').run(id);
       if (input.type === 'public' && !board.publicKey) db.prepare('DELETE FROM guests WHERE board=?').run(id);
       return view(row, user);
     });
