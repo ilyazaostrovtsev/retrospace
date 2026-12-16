@@ -139,7 +139,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     return record;
   };
   let label;
-  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'background', 'boardTheme', 'facilitator', 'defaultEmoji', 'resetVotes', 'archive', 'clearCards', 'clearHistory'].includes(input.type), 'Ретроспектива завершена', 409);
+  demand(b.stage !== 'done' || ['stageConfig', 'stage', 'actionToggle', 'actionEdit', 'actionRemove', 'settings', 'public', 'background', 'boardTheme', 'facilitator', 'defaultEmoji', 'resetVotes', 'archive', 'clearCards', 'clearHistory', 'commentRemove'].includes(input.type), 'Ретроспектива завершена', 409);
   switch (input.type) {
     case 'resetVotes':
       demand(owner === user, 'Действие доступно только владельцу доски', 403);
@@ -372,6 +372,23 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       const card = editableCard();
       b.cards = b.cards.filter(c => c.id !== card.id);
       label = 'Удалена карточка';
+      break;
+    }
+    case 'commentEdit':
+    case 'commentRemove': {
+      demand(!b.hidden, 'Карточки ещё скрыты', 409);
+      const part = partsOf(visibleCard()).find(part=>part.comments.some(c=>c.id===input.commentId));
+      demand(part, 'Комментарий не найден', 404);
+      const comment = part.comments.find(c=>c.id===input.commentId);
+      if(input.type==='commentRemove') {
+        if(comment.by!==user) facilitator();
+        part.comments = part.comments.filter(c=>c!==comment);
+        label = 'Удалён комментарий';
+      } else {
+        demand(comment.by===user, 'Редактировать комментарий может только автор', 403);
+        Object.assign(comment,message({text:input.text,gif:input.gif===undefined ? comment.gif : input.gif},1000));
+        label = 'Изменён комментарий';
+      }
       break;
     }
     case 'comment': {

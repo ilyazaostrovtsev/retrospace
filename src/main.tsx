@@ -910,6 +910,44 @@ function Agreement({item,canManage,change,act}:{
   </article>;
 }
 
+function CommentView({comment,board,cardId,change}:{
+  comment:Card['comments'][number]; board:Board; cardId:string; change:Change;
+}) {
+  const {t} = useLocale();
+  const [mode,setMode] = useState<'edit'|'delete'|null>(null);
+  const {menu,runAction} = useItemMenu(t("Действия комментария"));
+  const canEdit = comment.mine && board.stage!=='done';
+  const canDelete = comment.mine || board.own;
+  const close = ()=>setMode(null);
+  const target = {id:cardId,commentId:comment.id};
+
+  return <div className="comment">
+    <div className="comment-heading">
+      <strong>{comment.author||t("Анонимно")}</strong>
+      {canDelete && !(mode==='edit' && canEdit) && menu(<>
+        {canEdit && <button type="button" onClick={()=>runAction(()=>setMode('edit'))}>
+          <StudioIcon name="edit"/>{t("Редактировать")}
+        </button>}
+        <button type="button" className="danger" onClick={()=>runAction(()=>setMode('delete'))}>
+          <StudioIcon name="trash"/>{t("Удалить")}
+        </button>
+      </>)}
+    </div>
+    {mode==='edit' && canEdit ?
+      <Form label={t("Сохранить")} onSave={async data=>{
+        await change({...data,...target,type:'commentEdit'});
+        close();
+      }}>
+        <textarea autoFocus aria-label={t("Редактировать комментарий")} name="text" defaultValue={comment.text} maxLength={1000}/>
+        <GifField initial={comment.gif} apiKey={board.giphyPublicKey}/>
+        <button type="button" onClick={close}>{t("Отмена")}</button>
+      </Form> :
+      <>{comment.text && <p>{comment.text}</p>}<Gif value={comment.gif}/></>}
+    {mode==='delete' && canDelete && <DeleteDialog prompt={t("Удалить комментарий?")}
+      onClose={close} onDelete={()=>change({...target,type:'commentRemove'})}/>}
+  </div>;
+}
+
 function CommentComposer({hasMine,apiKey,send}:{
   hasMine:boolean; apiKey?:string; send:(data:object)=>Promise<unknown>;
 }) {
@@ -1010,7 +1048,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
       <button className="card-icon" type="button" aria-label={t("Комментарии:")+" "+card.comments.length} title={t("Комментарии")} aria-expanded={commentsOpen} onClick={()=>setCommentsOpen(v=>!v)}><StudioIcon name="comment"/>{card.comments.length}</button>
     </div>}
     {!board.hidden && commentsOpen && <div className="card-comments">
-      {card.comments.map(c=><div className="comment" key={c.id}><strong>{c.author||t("Анонимно")}</strong>{c.text && <p>{c.text}</p>}<Gif value={c.gif}/></div>)}
+      {card.comments.map(c=><CommentView key={c.id} comment={c} board={board} cardId={card.id} change={change}/>)}
       {board.stage!=='done' && <CommentComposer hasMine={card.comments.some(c=>c.mine)}
         apiKey={board.giphyPublicKey} send={data=>update('comment',data)}/>}
     </div>}

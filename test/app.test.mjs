@@ -257,3 +257,34 @@ test('GIPHY client configuration is available on an authorized board only', asyn
   const list = await f.expect(200,'GET','/boards',undefined,f.owner);
   assert.ok(!list.body.includes('public-fixture'));
 });
+
+test('guest owns comment edits and moderators can delete across merged cards', async t => {
+  const f = await fixture(t);
+  const member = f.cookie(await f.register('member',{invite:await f.issue()}));
+  const {publicKey,members} = (await f.change({type:'public',enabled:true})).json();
+  const guest = f.cookie(await f.expect(200,'POST','/guest',{id:f.id,key:publicKey}));
+  const source = (await f.change({type:'cardAdd',column:0,text:'A'})).json().cards[0].id;
+  const id = (await f.change({type:'cardAdd',column:1,text:'B'})).json().cards[1].id;
+  await f.change({type:'stage',stage:'discuss'});
+  const add = async actor => (await f.change({type:'comment',id:source,text:'Hello',gif:'love'},actor)).json().cards[0].comments.at(-1).id;
+  const commentId=await add(guest);
+  const other=await add(f.owner);
+  const edit={type:'commentEdit',id,commentId,text:'Edited',gif:'wow'};
+  const remove={type:'commentRemove',id,commentId};
+  await f.change(remove,guest,404);
+  await f.change({type:'cardMerge',id,source});
+  await f.change(remove,member,403);
+  await f.change({...remove,commentId:other},guest,403);
+  await f.change(edit,f.owner,403);
+  await f.change({type:'facilitator',id:members[0].id,enabled:true});
+  await f.change(edit,member,403);
+  const result=(await f.change(edit,guest)).json().cards[0].comments[0];
+  assert.equal(result.text,'Edited');
+  assert.equal(result.gif,'wow');
+  await f.change({...remove,commentId:other},member);
+  await f.change({type:'cardSplit',id});
+  await f.change({type:'stage',stage:'done'});
+  await f.change({...edit,id:source},guest,409);
+  const after=(await f.change({...remove,id:source},guest)).json();
+  assert.deepEqual(after.cards.flatMap(c=>c.comments),[]);
+});

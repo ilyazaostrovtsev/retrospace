@@ -522,3 +522,8 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .giphy-results > strong { display:block;font-size:.75rem;margin-bottom:6px; }
 .giphy-results .gif-grid img { object-fit:contain; }
 .giphy-results [role=status] { font-size:.82rem;color:var(--muted); }
+
+.workspace .card-comments .comment:first-child { margin-top:0;border-top:0;padding-top:0; }
+.comment-heading { display:flex;align-items:center;justify-content:space-between;gap:6px;overflow-wrap:anywhere; }
+.comment form fieldset { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.comment form textarea { grid-column:1/-1; }
