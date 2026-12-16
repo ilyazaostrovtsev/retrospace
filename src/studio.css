@@ -495,8 +495,17 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .scene-grid img,.gif-grid img { width:100%;aspect-ratio:2/1;object-fit:cover;border-radius:4px; }
 .gif-grid img { aspect-ratio:1.6; }
 .workspace .gif-field { grid-column:1/-1;min-width:0; }
-.workspace .gif-field .gif-trigger,.workspace .gif-field .gif-attach {
-  width:auto;height:auto;min-height:30px;font-size:.75rem;padding:4px 8px;line-height:1.2;
+.workspace .gif-field > .gif-trigger {
+  width:auto;min-width:36px;min-height:30px;padding:4px 6px;
+  font-size:.6875rem;font-weight:700;letter-spacing:.03em;line-height:1;color:var(--muted);
+}
+.workspace .gif-picker .gif-attach {
+  display:block;width:100%;height:auto;min-height:32px;padding:6px 10px;
+  font-size:.75rem;font-weight:600;line-height:1.35;overflow-wrap:anywhere;
+}
+.gif-picker .gif-attach + .gif-attach { margin-top:8px; }
+.gif-picker header button,.gif-field > button:not(.gif-trigger,.gif-player) {
+  display:grid;place-items:center;width:32px;height:32px;padding:0;
 }
 .workspace .card-compose .gif-field { grid-column:1; }
 .workspace .gif-field .gif-picker { width:min(390px,calc(100vw - 24px));padding:14px; }
