@@ -507,7 +507,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     </section>
     <section className="panel controls">
       <details className="save-board-template">
-        <summary>{t("Сохранить как шаблон")}</summary>
+        <summary><StudioIcon name="grid"/>{t("Сохранить как шаблон")}<StudioIcon name="chevronDown"/></summary>
         <Form label={t("Сохранить шаблон")} onSave={async data=>{
           setTemplateSaved(false);
           const label = String(data.label).trim();
@@ -553,7 +553,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
           aria-pressed={board.stage===key} disabled={!board.own || board.stage===key}
           onClick={()=>act(()=>change({type:'stage',stage:key}))}>{t(title)}</button>)}
       </div></div>}
-      <div className="timer" data-running={running} data-paused={paused}><span>{t("Таймер")}</span><strong>{formatted}</strong>
+      <div className="timer" data-running={running} data-paused={paused}><span>{t("Таймер")}</span><strong data-urgent={running && remaining<=30}>{formatted}</strong>
         {board.own && <button type="button" aria-pressed={board.timerSound} disabled={board.stage==='done'} onClick={()=>act(async()=>{if(!board.timerSound) void sound.unlock().catch(()=>{}); await change({type:'timerSound',enabled:!board.timerSound});})}><StudioIcon name={board.timerSound?"bell":"bellOff"}/>{t("Звук всем")}</button>}
         {!board.own && board.timerSound && <span className="muted"><StudioIcon name="bell"/>{t("Звук включён ведущим")}</span>}
         {board.timerSound && !sound.enabled && <button type="button" title={t("Разрешить браузеру воспроизвести сигнал окончания таймера в этой вкладке")} onClick={()=>act(sound.unlock)}>{t("Включить звук у себя")}</button>}
@@ -769,6 +769,10 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
   const reactionDialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{if(board.hidden || board.stage==='done') reactionDialog.current?.close();},[board.hidden,board.stage]);
   const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
+  const removeCard = () => {
+    const prompt = card.merged?.length ? t("Удалить все карточки в группе?") : t("Удалить карточку?");
+    if(confirm(prompt)) act(()=>update("cardRemove"));
+  };
   const draggableCard=(canEdit||canMerge)&&!editing&&board.stage!=='done';
   const dragBlocked=useRef(false);
   return <article className="card" data-card-id={card.id} draggable={draggableCard}
@@ -791,6 +795,9 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
           </button>}
           {canSplit && <button type="button" onClick={()=>runAction(()=>act(()=>update('cardSplit')))}>
             <StudioIcon name="split"/>{t("Разъединить карточки")}
+          </button>}
+          {canEdit && <button type="button" className="danger" onClick={()=>runAction(removeCard)}>
+            <StudioIcon name="trash"/>{t("Удалить карточку")}
           </button>}
         </div>
       </>}
@@ -815,7 +822,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
       </Form>
     </div>}
     {!board.hidden && <div className="reactions">
-      {card.reactions.filter(r=>r.emoji===(board.defaultEmoji??'👍')).map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}
+      {card.reactions.filter(r=>r.count>0 || r.emoji===(board.defaultEmoji??'👍')).map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={board.stage==='done'}
         onClick={()=>act(()=>update('reaction',{emoji:r.emoji}))}>{r.emoji} {r.count}</button>)}
       {<><button className="more-reactions-button" type="button" aria-label={t("Другие реакции")} aria-haspopup="dialog" title={t("Другие реакции")} onClick={e=>{
         const dialog=reactionDialog.current;
@@ -846,7 +853,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
       }}>
         <textarea autoFocus name="text" aria-label={t("Текст карточки")} defaultValue={card.text} required maxLength={2000}/>
         <select name="column" aria-label={t("Колонка")} defaultValue={card.column}>{board.columns.map((title,i)=><option key={i} value={i}>{title}</option>)}</select>
-        <div className="edit-tools"><button type="button" title={t("Отмена")} aria-label={t("Отмена")} onClick={()=>setEditing(false)}><StudioIcon name="close"/></button><button type="button" className="danger" title={t("Удалить карточку")} aria-label={t("Удалить карточку")} onClick={()=>{if(confirm(card.merged?.length?t("Удалить все карточки в группе?"):t("Удалить карточку?")))act(()=>update("cardRemove"));}}><StudioIcon name="trash"/></button></div>
+        <div className="edit-tools"><button type="button" title={t("Отмена")} aria-label={t("Отмена")} onClick={()=>setEditing(false)}><StudioIcon name="close"/></button><button type="button" className="danger" title={t("Удалить карточку")} aria-label={t("Удалить карточку")} onClick={removeCard}><StudioIcon name="trash"/></button></div>
       </Form>
     </div>}
   </article>;
