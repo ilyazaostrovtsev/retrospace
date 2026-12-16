@@ -234,10 +234,12 @@ test('shared scenes, private GIF cards and grouped comments', async t => {
   const id=second.cards[0].id;
   await f.change({type:'stage',stage:'discuss'});
   const gif='https://media.tenor.com/sample.gif';
-  await f.change({type:'comment',id:first.id,text:'',gif},member);
+  const sent=(await f.change({type:'comment',id:first.id,text:'',gif},member)).json();
+  assert.equal(sent.cards.find(c=>c.id===first.id).comments[0].mine,true);
   const group=(await f.change({type:'cardMerge',id,source:first.id})).json().cards[0];
   assert.equal(group.merged[0].gif,'love');
   assert.equal(group.comments[0].gif,gif);
+  assert.equal(group.comments[0].mine,false);
   await f.change({type:'cardSplit',id});
   const edited=(await f.change({type:'cardEdit',column:0,id:first.id,text:'Updated',gif:''},member)).json();
   assert.ok(!edited.cards.find(c=>c.id===first.id).gif);

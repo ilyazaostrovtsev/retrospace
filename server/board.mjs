@@ -100,7 +100,7 @@ export function snapshot(row, user, names, now = Date.now()) {
         merged: parts.slice(1).map(part => ({
           id: part.id, text: part.text, ...(part.gif && {gif:part.gif}), author: b.anonymous ? null : names.get(part.by) ?? null
         })),
-        comments: parts.flatMap(part => part.comments).map(c => ({ id: c.id, text: c.text, ...(c.gif && {gif:c.gif}), author: b.anonymous ? null : names.get(c.by) ?? null })),
+        comments: parts.flatMap(part => part.comments).map(c => ({ id: c.id, mine: c.by === user, text: c.text, ...(c.gif && {gif:c.gif}), author: b.anonymous ? null : names.get(c.by) ?? null })),
         reactions: emoji.map(e => {
           const reactions = parts.flatMap(part => part.reactions[e] ?? []);
           return { emoji: e, count: reactions.length, mine: reactions.includes(user) };

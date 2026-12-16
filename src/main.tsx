@@ -20,7 +20,7 @@ type Summary = { columns:string[]; columnVersion:number; id:string; title:string
 type Card = {
   id:string; gif?:string; text:string; column:number; author:string|null; mine:boolean; voted:boolean; ownVotes?:number; votes:number|null;
   merged?:{id:string; gif?:string; text:string; author:string|null}[];
-  comments:{id:string; gif?:string; text:string; author:string|null}[];
+  comments:{id:string; mine:boolean; gif?:string; text:string; author:string|null}[];
   reactions:{emoji:string; count:number; mine:boolean}[];
 };
 type Board = Summary & {
@@ -910,6 +910,24 @@ function Agreement({item,canManage,change,act}:{
   </article>;
 }
 
+function CommentComposer({hasMine,apiKey,send}:{
+  hasMine:boolean; apiKey?:string; send:(data:object)=>Promise<unknown>;
+}) {
+  const {t} = useLocale();
+  const [expanded,setExpanded] = useState(!hasMine);
+  if(!expanded) return <button type="button" className="compose-toggle"
+    aria-label={t("Добавить комментарий")} title={t("Добавить комментарий")}
+    onClick={()=>setExpanded(true)}><StudioIcon name="plus"/></button>;
+
+  return <Form label={t("Отправить")} onSave={async data=>{
+    await send(data);
+    setExpanded(false);
+  }}>
+    <textarea autoFocus={hasMine} name="text" aria-label={t("Комментарий")} maxLength={1000}/>
+    <GifField apiKey={apiKey}/>
+  </Form>;
+}
+
 function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;change:Change;act:(work:()=>Promise<unknown>)=>void;onDragCard:(e:import("react").DragEvent<HTMLElement>)=>void}) {
   const { t } = useLocale();
   const update = (type:string, extra:object={})=>change({type,id:card.id,...extra});
@@ -993,10 +1011,8 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
     </div>}
     {!board.hidden && commentsOpen && <div className="card-comments">
       {card.comments.map(c=><div className="comment" key={c.id}><strong>{c.author||t("Анонимно")}</strong>{c.text && <p>{c.text}</p>}<Gif value={c.gif}/></div>)}
-      {board.stage!=='done' && <Form label={t("Отправить")} reset onSave={data=>update('comment',data)}>
-        <textarea name="text" aria-label={t("Комментарий")} maxLength={1000}/>
-        <GifField apiKey={board.giphyPublicKey}/>
-      </Form>}
+      {board.stage!=='done' && <CommentComposer hasMine={card.comments.some(c=>c.mine)}
+        apiKey={board.giphyPublicKey} send={data=>update('comment',data)}/>}
     </div>}
     {canEdit && deleting && <DeleteDialog prompt={deletePrompt}
       onClose={()=>setDeleting(false)} onDelete={()=>update("cardRemove")}/>}

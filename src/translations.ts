@@ -34,6 +34,7 @@ export const english: Readonly<Record<string, string>> = {
   "Поиск GIPHY недоступен. Попробуйте позже.": "GIPHY search is unavailable. Try again later.",
   "Лимит GIPHY исчерпан. Попробуйте позже.": "GIPHY rate limit reached. Try again later.",
   "Показать ещё": "Show more",
+  "Добавить комментарий": "Add comment",
   "Добавить GIF": "Add GIF",
   "Убрать GIF": "Remove GIF",
   "Скрыть GIF": "Hide GIF",
