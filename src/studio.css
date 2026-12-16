@@ -121,7 +121,8 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .studio-tool-hint {
   position:absolute;
   z-index:5;
-  inset-block-start:100%;
+  inset-block-start:calc(100% + 9px);
+  box-shadow:0 4px 14px rgb(0 0 0 / 14%);
   inset-inline-start:0;
   width:max-content;
   max-width:min(170px, 42vw);
@@ -135,6 +136,7 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
   visibility:hidden;
   pointer-events:none;
 }
+.studio-tool-hint::before { content:"";position:absolute;inset:-10px 0 auto;height:10px; }
 .studio-tool:last-child .studio-tool-hint { inset-inline-start:auto;inset-inline-end:0; }
 .studio-tool[data-dismissed=false]:has(button:focus-visible) .studio-tool-hint { visibility:visible;pointer-events:auto; }
 @media (hover:hover) {
@@ -434,11 +436,12 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
   35% { transform:scale(1.06); }
 }
 
-.copy-select { position:relative;display:grid;min-width:0; }
-.copy-select select { appearance:none;padding-inline-end:2.4rem;text-overflow:ellipsis; }
-.copy-select svg {
+.studio-select { position:relative;display:grid;min-width:0;grid-column:1/-1; }
+.studio-select select, .workspace .card .compact-edit-form .studio-select select { appearance:none;padding-inline-end:2rem;text-overflow:ellipsis; }
+.studio-select svg {
+  width:1rem;height:1rem;
   position:absolute;
-  inset-inline-end:.75rem;
+  inset-inline-end:.55rem;
   top:50%;
   transform:translateY(-50%);
   pointer-events:none;
@@ -527,3 +530,14 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .comment-heading { display:flex;align-items:center;justify-content:space-between;gap:6px;overflow-wrap:anywhere; }
 .comment form fieldset { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .comment form textarea { grid-column:1/-1; }
+
+.column-color { display:flex;align-items:end;gap:8px;min-width:0; }
+.column-color label { min-width:0;flex:1; }
+.column-color .studio-select { flex:1; }
+.column-color select { width:100%;min-height:32px; }
+.column-color input[type=color] { flex:none;width:32px;height:32px;cursor:pointer;padding:3px; }
+.column-dialog-body .column-color input[type=color] { margin-bottom:4px; }
+.column-color input::-webkit-color-swatch-wrapper { padding:0; }
+.column-color input::-webkit-color-swatch { border:0;border-radius:3px; }
+.column-color input::-moz-color-swatch { border:0;border-radius:3px; }
+.compact-add form { top:calc(100% + 8px); }

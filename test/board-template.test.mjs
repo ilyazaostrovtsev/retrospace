@@ -31,6 +31,11 @@ test('a saved template applies only validated board configuration', () => {
   assert.equal(board.facilitators, undefined);
   assert.throws(()=>createBoard({...draft,settings:{...settings,accents:['blue']}}), {statusCode:400});
 
+  const palette = accents=>createBoard({...draft,settings:{...settings,accents}});
+  assert.deepEqual(palette(['#4A9cf2','green']).accents,['#4A9cf2','green']);
+  for (const bad of ['#fff','#zzzzzz','red','url(x)',null]) {
+    assert.throws(()=>palette([bad,'green']),{statusCode:400});
+  }
   const {settings: ignored, ...legacyDraft} = draft;
   const legacy = createBoard(legacyDraft);
   assert.equal(legacy.stage, 'collect');

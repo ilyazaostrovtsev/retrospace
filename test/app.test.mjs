@@ -173,7 +173,7 @@ test('онлайн-копия SQLite содержит данные из WAL и �
 test('выборочная копия сохраняет порядок и цвета, проверяет версию и перенумеровывает карточки', async t => {
   const f = await fixture(t);
   const read = async path => (await f.expect(200,'GET',path,undefined,f.owner)).json();
-  await f.change({type:'columnEdit',column:2,name:'Дальше',accent:'rose'});
+  await f.change({type:'columnEdit',column:2,name:'Дальше',accent:'#fa47cd'});
   await f.change({type:'cardAdd',column:1,text:'Пропустить'});
   await f.change({type:'cardAdd',column:2,text:'Оставить'});
   const source = await read(f.path);
@@ -186,7 +186,7 @@ test('выборочная копия сохраняет порядок и цв�
   for (const columnIndices of [[],[1,1],[-1],[3],['1']]) await copy({columnIndices},400);
   const board = await copy({columnIndices:[2,0]});
   assert.deepEqual(board.columns,[source.columns[0],'Дальше']);
-  assert.deepEqual(board.accents,[source.accents[0],'rose']);
+  assert.deepEqual(board.accents,[source.accents[0],'#fa47cd']);
   assert.deepEqual(board.cards.map(c=>[c.column,c.text]),[[1,'Оставить']]);
   assert.deepEqual((await copy({columnIndices:[2],content:false})).cards,[]);
   assert.equal((await copy({})).cards.length,2);

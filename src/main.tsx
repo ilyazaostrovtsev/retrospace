@@ -6,7 +6,7 @@ import { StudioIcon } from './icons';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { LocaleProvider, useLocale } from './locale';
 import { createRoot } from 'react-dom/client';
-import type { FormEvent, ReactNode } from 'react';
+import type { FormEvent, ReactNode, CSSProperties, SelectHTMLAttributes } from 'react';
 import './style.css';
 import './studio.css';
 
@@ -27,7 +27,7 @@ type Board = Summary & {
   background:Background|null; giphyPublicKey?:string;
   defaultEmoji:string; boardTheme:string|null; timerTone:TimerTone; timerSound:boolean; enabledStages:Stage[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
   online?:{id:string;name:string;self?:boolean; guest?:boolean}[]; now:number; budget:number; votesUsed:number; revision:number;
-  accents:(keyof typeof accents)[]; publicKey:string|null;
+  accents:string[]; publicKey:string|null;
   actions:{id:string; text:string; responsible:string; done:boolean}[];
   history:{id:string; label:string; at:number}[];
 };
@@ -182,14 +182,11 @@ function CopyBoardForm({source,onCreated}:{source:Summary; onCreated:(id:string)
   }}>
     <label>{t("Название")}<input name="title" defaultValue={source.title} required maxLength={100}/></label>
     <label>{t("Что копировать")}
-      <span className="copy-select">
-        <select name="content" onChange={e=>setPartial(e.target.value==='selected')}>
+        <Select name="content" onChange={e=>setPartial(e.target.value==='selected')}>
           <option value="structure">{t("Только колонки и настройки")}</option>
           <option value="full">{t("Колонки, карточки, комментарии и договорённости")}</option>
           <option value="selected">{t("Выбранные колонки")}</option>
-        </select>
-        <StudioIcon name="chevronDown"/>
-      </span>
+        </Select>
     </label>
     {partial && <fieldset className="copy-columns">
       <legend>{t("Выберите колонки")}</legend>
@@ -253,7 +250,7 @@ function Dashboard() {
     </section>
     <dialog ref={modal} className="home-dialog" onClose={()=>setMode(null)} onClick={e=>{if(e.target===e.currentTarget)setMode(null);}}><div className="home-dialog-body"><header><h2>{mode==='copy'?t("Копирование доски"):mode==='board'?t("Новая ретроспектива"):t("Мои шаблоны")}</h2><button aria-label={t("Закрыть")} onClick={()=>setMode(null)}><StudioIcon name="close"/></button></header>
       {mode==='copy'&&copySource&&<CopyBoardForm source={copySource} onCreated={id=>{setMode(null);location.hash='board='+id;}}/>}
-      {mode==='board'&&<Form label={t("Создать доску")} onSave={async data=>{const selected=custom.find(t=>t.id===data.template);const {id}=await api<{id:string}>('/boards',selected?{...data,template:'custom',columns:selected.columns,settings:selected.settings}:{...data,locale});setMode(null);location.hash='board='+id;}}><label>{t("Название")}<input name="title" required maxLength={100} placeholder={t("Ретро спринта")}/></label><label>{t("Шаблон")}<select name="template" required>{Object.entries(templates).map(([id,template])=><option key={id} value={id}>{t(template.label)}</option>)}{custom.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button type="button" onClick={()=>{editTemplate();setMode('templates');}}>{t("Управление шаблонами")}</button></Form>}
+      {mode==='board'&&<Form label={t("Создать доску")} onSave={async data=>{const selected=custom.find(t=>t.id===data.template);const {id}=await api<{id:string}>('/boards',selected?{...data,template:'custom',columns:selected.columns,settings:selected.settings}:{...data,locale});setMode(null);location.hash='board='+id;}}><label>{t("Название")}<input name="title" required maxLength={100} placeholder={t("Ретро спринта")}/></label><label>{t("Шаблон")}<Select name="template" required>{Object.entries(templates).map(([id,template])=><option key={id} value={id}>{t(template.label)}</option>)}{custom.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</Select></label><button type="button" onClick={()=>{editTemplate();setMode('templates');}}>{t("Управление шаблонами")}</button></Form>}
       {mode==='templates'&&<><div className="template-list">{custom.map(template=><div key={template.id}><button onClick={()=>editTemplate(template)}>{template.label} · {template.columns.length}{" "+t("кол.")}</button><button className="danger" aria-label={t("Удалить")+" "+template.label} onClick={()=>{if(confirm(t("Удалить шаблон?"))){saveTemplates(custom.filter(x=>x.id!==template.id));if(templateId===template.id)editTemplate();}}}><StudioIcon name="close"/></button></div>)}</div><button onClick={()=>editTemplate()}><StudioIcon name="plus"/>{t("Новый шаблон")}</button><Form key={templateId??'new'} label={t("Сохранить шаблон")} onSave={async data=>{const columns=draft.map(column=>column.name.trim());const label=String(data.label).trim();if(!label||columns.some(c=>!c||c.length>60))throw Error(t("Заполните название и все колонки"));const settings=custom.find(template=>template.id===templateId)?.settings;
           const colors=Object.keys(accents);
           const item:CustomTemplate={id:templateId??crypto.randomUUID(),label,columns,
@@ -368,11 +365,36 @@ function BoardTimer({board,clock,change,act}:{
   );
 }
 
-function AccentSelect({value='violet'}:{value?:keyof typeof accents}) {
-  const { t } = useLocale();
-  return <label>{t("Цвет")}<select name="accent" defaultValue={value}>
-    {Object.entries(accents).map(([color,label])=><option key={color} value={color}>{t(label)}</option>)}
-  </select></label>;
+function Select(props:SelectHTMLAttributes<HTMLSelectElement>) {
+  return <span className="studio-select"><select {...props}/><StudioIcon name="chevronDown"/></span>;
+}
+
+const presetColors:Record<string,string> = {
+  violet:'#926de3',green:'#38a177',blue:'#4a93da',amber:'#c58f23',rose:'#d66a90'
+};
+
+function AccentSelect({value='violet'}:{value?:string}) {
+  const {t} = useLocale();
+  const [color,setColor] = useState(value);
+  const picker = useRef<HTMLInputElement>(null);
+  const custom = color.startsWith('#');
+  useEffect(()=>{
+    const form=picker.current?.form;
+    const reset=()=>setColor(value);
+    form?.addEventListener('reset',reset);
+    return ()=>form?.removeEventListener('reset',reset);
+  },[value]);
+  return <div className="column-color">
+    <label>{t("Цвет")}
+      <Select value={color} onChange={e=>setColor(e.target.value)}>
+        {Object.entries(accents).map(([id,label])=><option key={id} value={id}>{t(label)}</option>)}
+        {custom && <option value={color}>{color.toUpperCase()}</option>}
+      </Select>
+    </label>
+    <input ref={picker} type="color" aria-label={t("Палитра цветов")} title={t("Палитра цветов")}
+      value={custom?color:presetColors[color]} onChange={e=>setColor(e.target.value)}/>
+    <input type="hidden" name="accent" value={color}/>
+  </div>;
 }
 
 function BoardTool({ label, hint, icon, pressed, onClick, className, children }:{
@@ -386,7 +408,7 @@ function BoardTool({ label, hint, icon, pressed, onClick, className, children }:
     onPointerEnter={()=>setDismissed(false)} onBlur={()=>setDismissed(false)}
     onKeyDown={event=>{if(event.key==='Escape')setDismissed(true);}}>
     <button type="button" className={className} aria-label={label} aria-describedby={hintId}
-      aria-pressed={pressed} onClick={onClick}>
+      aria-pressed={pressed} onClick={()=>{setDismissed(true);onClick();}}>
       <StudioIcon name={icon}/>{children}
     </button>
     <span className="studio-tool-hint" id={hintId} role="tooltip">{hint}</span>
@@ -608,7 +630,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     <section className="panel controls"><h2>{t("Оформление доски")}</h2><p className="muted">{t("Общая тема применяется у всех участников.")}</p><button type="button" aria-pressed={!board.boardTheme} onClick={()=>act(()=>change({type:'boardTheme',theme:null}))}>{t("Личные темы участников")}</button><div className="theme-grid board-theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={board.boardTheme===id} onClick={()=>act(()=>change({type:'boardTheme',theme:id}))}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{t(name)}</strong>{board.boardTheme===id&&<span><StudioIcon name="check"/></span>}</div><small>{t(desc)}</small></button>)}</div></section>
     {board.isOwner && <section className="panel controls"><h2>{t("Ведущие доски")}</h2><p className="muted">{t("Пригласите коллегу обычной ссылкой. После регистрации или входа и присоединения назначьте его ведущим здесь. Права можно отозвать.")}</p><div className="facilitator-list">{board.members.map(m=><div className="facilitator-row" key={m.id}><span className="facilitator-avatar" aria-hidden="true">{m.name.trim().slice(0,1).toUpperCase()}</span><div className="facilitator-info"><strong>{m.name}</strong><small>{m.facilitator?t("Ведущий"):t("Участник")}</small></div><button type="button" className="facilitator-switch" role="switch" aria-label={t("Права ведущего:")+" "+m.name} aria-checked={m.facilitator} onClick={()=>act(()=>change({type:'facilitator',id:m.id,enabled:!m.facilitator}))}><span/></button></div>)}</div></section>}
     <section className="panel controls"><h2>{t("Реакции карточек")}</h2><p className="muted">{t("Основная реакция отображается у всех участников. Остальные доступны через три точки.")}</p><div className="emoji-grid">{reactionOptions.map(emoji=><button key={emoji} type="button" aria-label={t("Основная реакция")+" "+emoji} aria-pressed={(board.defaultEmoji??'👍')===emoji} onClick={()=>act(()=>change({type:'defaultEmoji',emoji}))}>{emoji}</button>)}</div></section>
-    <section className="panel controls"><h2>{t("Сигнал таймера")}</h2><label>{t("Мелодия")}<select value={board.timerTone} disabled={board.stage==='done'} onChange={e=>act(()=>change({type:'timerTone',tone:e.target.value}))}><option value="chime">{t("Три ноты")}</option><option value="soft">{t("Мягкий сигнал")}</option><option value="bell">{t("Колокольчик")}</option><option value="loud">{t("Громкий сигнал")}</option></select></label></section>
+    <section className="panel controls"><h2>{t("Сигнал таймера")}</h2><label>{t("Мелодия")}<Select value={board.timerTone} disabled={board.stage==='done'} onChange={e=>act(()=>change({type:'timerTone',tone:e.target.value}))}><option value="chime">{t("Три ноты")}</option><option value="soft">{t("Мягкий сигнал")}</option><option value="bell">{t("Колокольчик")}</option><option value="loud">{t("Громкий сигнал")}</option></Select></label></section>
     <section className="panel controls"><h2>{t("Этапы встречи")}</h2>
       <Form key={board.enabledStages.join(',')} label={t("Сохранить этапы")} onSave={data=>change({type:'stageConfig',enabledStages:Object.keys(stages).filter(key=>Boolean(data[key]))})}>
         <p className="muted">{t("Снимите все отметки для свободного режима без этапов.")}</p>
@@ -674,12 +696,14 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
       {(board.hidden || board.anonymous || board.stage==='vote') && <p className="muted">
         {[board.hidden&&t("Видны только ваши карточки"),board.anonymous&&t("Имена авторов скрыты"),board.stage==='vote'&&t("Осталось голосов:")+" "+(board.budget-board.votesUsed)].filter(Boolean).join(' · ')}
       </p>}
-      <div className="board-sort"><label>{t("Сортировка") +" "}<select value={sort} onChange={e=>setSort(e.target.value)}><option value="votes">{t("По голосам")}</option><option value="new">{t("Сначала новые")}</option><option value="old">{t("Сначала старые")}</option><option value="reactions">{t("По реакциям")}</option><option value="comments">{t("По комментариям")}</option></select></label>
+      <div className="board-sort"><label>{t("Сортировка") +" "}<Select value={sort} onChange={e=>setSort(e.target.value)}><option value="votes">{t("По голосам")}</option><option value="new">{t("Сначала новые")}</option><option value="old">{t("Сначала старые")}</option><option value="reactions">{t("По реакциям")}</option><option value="comments">{t("По комментариям")}</option></Select></label>
       {board.own && board.stage!=='done' && board.columns.length<12 && <details className="compact-add"><summary><StudioIcon name="plus"/>{t("Колонка")}</summary><Form label={t("Добавить")} reset onSave={data=>change({...data,type:'columnAdd'})}><label>{t("Название")}<input name="name" required maxLength={60}/></label><AccentSelect/></Form></details>}</div>
       <div className="columns" ref={columnsRef}>
         {board.columns.map((title,column)=>{
           const cards=board.cards.filter(c=>c.column===column).sort((a,b)=>sort==='new'?board.cards.indexOf(b)-board.cards.indexOf(a):sort==='old'?board.cards.indexOf(a)-board.cards.indexOf(b):sort==='reactions'?b.reactions.reduce((n,r)=>n+r.count,0)-a.reactions.reduce((n,r)=>n+r.count,0):sort==='comments'?b.comments.length-a.comments.length:(b.votes??0)-(a.votes??0));
-          return <section className="column" data-accent={board.accents[column]} key={column+'-'+title} data-drop={drag&&dropTarget===column&&drag.column!==column?'true':undefined}
+          return <section className="column" data-accent={board.accents[column]}
+            style={{'--column-accent':presetColors[board.accents[column]] ?? board.accents[column]} as CSSProperties}
+            key={column+'-'+title} data-drop={drag&&dropTarget===column&&drag.column!==column?'true':undefined}
             onDragOver={e=>{
               setMergeTarget(null);
               if(drag && drag.column!==column && (drag.kind==='column' || canMoveCards)){
@@ -719,16 +743,16 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
           <div className="column-order"><span className="muted">{t("Позиция") +" "}{column+1}</span><button disabled={column===0} title={t("Переместить влево")} aria-label={t("Переместить влево:")+" "+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column-1}))}><StudioIcon name="left"/></button><button disabled={column===board.columns.length-1} title={t("Переместить вправо")} aria-label={t("Переместить вправо:")+" "+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column+1}))}><StudioIcon name="right"/></button></div>
           <Form label={t("Сохранить колонку")} onSave={data=>change({...data,type:'columnEdit',column})}>
             <label>{t("Название")}<input name="name" defaultValue={title} required maxLength={60}/></label>
-            <AccentSelect value={board.accents[column]}/>
+            <AccentSelect key={board.accents[column]} value={board.accents[column]}/>
           </Form>
           {board.columns.length>1 && <Form label={t("Удалить колонку")} onSave={async data=>{
             if (confirm(t("Удалить колонку? Её карточки будут перенесены в выбранную колонку."))) {
               await change({type:'columnRemove',column,destination:Number(data.destination)});
             }
           }}>
-            <label>{t("Куда перенести карточки")}<select name="destination" required>
+            <label>{t("Куда перенести карточки")}<Select name="destination" required>
               {board.columns.map((name,i)=>i===column?null:<option key={i} value={i}>{name}</option>)}
-            </select></label>
+            </Select></label>
           </Form>}
                 </div>
               </dialog>
@@ -1019,12 +1043,12 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
         await update('cardMerge',{source:data.source});
         setMerging(false);
       }}>
-        <label>{t("Карточка для объединения")}<select autoFocus name="source" required defaultValue="">
+        <label>{t("Карточка для объединения")}<Select autoFocus name="source" required defaultValue="">
           <option value="" disabled>{t("Выберите карточку")}</option>
           {board.cards.filter(other=>other.id!==card.id).map(other=><option key={other.id} value={other.id}>
             {board.columns[other.column]} · {other.text.slice(0,100)||"GIF"}
           </option>)}
-        </select></label>
+        </Select></label>
         <button type="button" onClick={()=>{setMerging(false);actionsButton.current?.focus();}}>{t("Отмена")}</button>
       </Form>
     </div>}
@@ -1060,7 +1084,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
         setEditing(false);
       }}>
         <textarea autoFocus name="text" aria-label={t("Текст карточки")} defaultValue={card.text} maxLength={2000}/>
-        <select name="column" aria-label={t("Колонка")} defaultValue={card.column}>{board.columns.map((title,i)=><option key={i} value={i}>{title}</option>)}</select>
+        <Select name="column" aria-label={t("Колонка")} defaultValue={card.column}>{board.columns.map((title,i)=><option key={i} value={i}>{title}</option>)}</Select>
         <GifField apiKey={board.giphyPublicKey} initial={card.gif}/>
         <div className="edit-tools"><button type="button" title={t("Отмена")} aria-label={t("Отмена")} onClick={()=>setEditing(false)}><StudioIcon name="close"/></button><button type="button" className="danger" title={t("Удалить карточку")} aria-label={t("Удалить карточку")} onClick={removeCard}><StudioIcon name="trash"/></button></div>
       </Form>

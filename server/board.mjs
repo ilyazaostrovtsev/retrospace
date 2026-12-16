@@ -14,6 +14,7 @@ const englishTemplateColumns = {
 const stages = ['collect', 'discuss', 'vote', 'actions', 'done'];
 const emoji = ['👍', '💜', '🎉', '🌚', '😂', '🔥', '❤️', '👏', '🤔', '😢', '😡', '👎', '🚀', '👀', '💯', '🙌'];
 export const accents = ['violet', 'green', 'blue', 'amber', 'rose'];
+const validAccent = value => typeof value==='string' && (accents.includes(value) || /^#[0-9a-f]{6}$/i.test(value));
 const boardThemes = ['light','dark','sunset','forest','ocean','twilight','sand','aurora'];
 const timerTones = ['chime','soft','bell','loud'];
 const validStages = value => Array.isArray(value) && value.every(stage=>stages.includes(stage)) && new Set(value).size === value.length;
@@ -57,7 +58,7 @@ export function createBoard(input) {
   const settings = input.settings;
   demand(input.template === 'custom' && settings && typeof settings === 'object' && !Array.isArray(settings));
   demand(Array.isArray(settings.accents) && settings.accents.length === board.columns.length &&
-    settings.accents.every(accent=>accents.includes(accent)), 'Выберите цвет колонки');
+    settings.accents.every(validAccent), 'Выберите цвет колонки');
   demand(validStages(settings.enabledStages));
   demand(settings.boardTheme === null || boardThemes.includes(settings.boardTheme), 'Неизвестная тема');
   demand(timerTones.includes(settings.timerTone) && typeof settings.timerSound === 'boolean');
@@ -119,7 +120,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
     return input.column;
   };
   const columnAccent = () => {
-    demand(accents.includes(input.accent), 'Выберите цвет колонки');
+    demand(validAccent(input.accent), 'Выберите цвет колонки');
     b.accents ??= b.columns.map((_, index) => accents[index % accents.length]);
     return input.accent;
   };

@@ -241,6 +241,7 @@ export const english: Readonly<Record<string, string>> = {
   "Управление шаблонами": "Manage templates",
   "Участник": "Participant",
   "Участники онлайн": "Participants online",
+  "Палитра цветов": "Color picker",
   "Цвет": "Color",
   "Выбранные колонки": "Selected columns",
   "Выберите колонки": "Choose columns",
