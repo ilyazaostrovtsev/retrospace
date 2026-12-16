@@ -14,7 +14,7 @@ const accents = { violet:'Фиолетовый', green:'Зелёный', blue:'�
 type Stage = keyof typeof stages;
 type TimerTone = 'chime'|'soft'|'bell'|'loud';
 type User = { id:string; name:string };
-type Summary = { id:string; title:string; stage:Stage; own:boolean; archived:boolean };
+type Summary = { columns:string[]; columnVersion:number; id:string; title:string; stage:Stage; own:boolean; archived:boolean };
 type Card = {
   id:string; text:string; column:number; author:string|null; mine:boolean; voted:boolean; ownVotes?:number; votes:number|null;
   merged?:{id:string; text:string; author:string|null}[];
@@ -22,9 +22,9 @@ type Card = {
   reactions:{emoji:string; count:number; mine:boolean}[];
 };
 type Board = Summary & {
-  defaultEmoji:string; boardTheme:string|null; timerTone:TimerTone; timerSound:boolean; enabledStages:Stage[]; columns:string[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
+  defaultEmoji:string; boardTheme:string|null; timerTone:TimerTone; timerSound:boolean; enabledStages:Stage[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
   online?:{id:string;name:string;self?:boolean; guest?:boolean}[]; now:number; budget:number; votesUsed:number; revision:number;
-  accents:(keyof typeof accents)[]; publicKey:string|null; columnVersion:number;
+  accents:(keyof typeof accents)[]; publicKey:string|null;
   actions:{id:string; text:string; responsible:string; done:boolean}[];
   history:{id:string; label:string; at:number}[];
 };
@@ -66,7 +66,7 @@ function Form({children, label, onSave, reset = false, compact = false, icon = <
       setError(errorText(err));
     } finally { setBusy(false); }
   }
-  return <form className={compact?"compact-edit-form":undefined} onSubmit={save}><fieldset disabled={busy}>{children}<button className="primary" title={label} aria-label={label}>{compact?icon:label}</button></fieldset>
+  return <form className={compact?"compact-edit-form":undefined} onSubmit={save} onChange={error ? ()=>setError("") : undefined}><fieldset disabled={busy}>{children}<button className="primary" title={label} aria-label={label}>{compact?icon:label}</button></fieldset>
     {error && <p className="error" role="alert">{t(error)}</p>}</form>;
 }
 
@@ -165,6 +165,42 @@ function App() {
   </>;
 }
 
+function CopyBoardForm({source,onCreated}:{source:Summary; onCreated:(id:string)=>void}) {
+  const {t} = useLocale();
+  const [partial,setPartial] = useState(false);
+  return <Form label={t("Создать копию")} onSave={async data=>{
+    const columnIndices = source.columns.map((_,i)=>i).filter(i=>data['column-'+i]);
+    if(partial && !columnIndices.length) throw new Error("Выберите хотя бы одну колонку");
+    const {id} = await api<{id:string}>('/boards/'+source.id+'/copy',{
+      title:data.title, content:partial ? !!data.cards : data.content==='full',
+      ...(partial && {columnIndices,columnVersion:source.columnVersion,sourceColumns:source.columns})
+    });
+    onCreated(id);
+  }}>
+    <label>{t("Название")}<input name="title" defaultValue={source.title} required maxLength={100}/></label>
+    <label>{t("Что копировать")}
+      <span className="copy-select">
+        <select name="content" onChange={e=>setPartial(e.target.value==='selected')}>
+          <option value="structure">{t("Только колонки и настройки")}</option>
+          <option value="full">{t("Колонки, карточки, комментарии и договорённости")}</option>
+          <option value="selected">{t("Выбранные колонки")}</option>
+        </select>
+        <StudioIcon name="chevronDown"/>
+      </span>
+    </label>
+    {partial && <fieldset className="copy-columns">
+      <legend>{t("Выберите колонки")}</legend>
+      {source.columns.map((name,i)=><label className="check" key={i}>
+        <input type="checkbox" name={'column-'+i}/>{name}
+      </label>)}
+      <label className="check"><input type="checkbox" name="cards" defaultChecked/>
+        {t("Копировать карточки и комментарии")}
+      </label>
+    </fieldset>}
+    <p className="muted">{t(partial ? "Договорённости, голоса, реакции и приглашения не переносятся." : "Голоса, реакции и приглашения не переносятся.")}</p>
+  </Form>;
+}
+
 function Dashboard() {
   const { locale, t } = useLocale();
   const [query,setQuery]=useState('');
@@ -213,7 +249,7 @@ function Dashboard() {
       {!boards&&!error&&<p>{t("Загрузка…")}</p>}
     </section>
     <dialog ref={modal} className="home-dialog" onClose={()=>setMode(null)} onClick={e=>{if(e.target===e.currentTarget)setMode(null);}}><div className="home-dialog-body"><header><h2>{mode==='copy'?t("Копирование доски"):mode==='board'?t("Новая ретроспектива"):t("Мои шаблоны")}</h2><button aria-label={t("Закрыть")} onClick={()=>setMode(null)}><StudioIcon name="close"/></button></header>
-      {mode==='copy'&&copySource&&<Form label={t("Создать копию")} onSave={async data=>{const {id}=await api<{id:string}>('/boards/'+copySource.id+'/copy',{title:data.title,content:data.content==='full'});setMode(null);location.hash='board='+id;}}><label>{t("Название")}<input name="title" defaultValue={copySource.title} required maxLength={100}/></label><label>{t("Что копировать")}<select name="content"><option value="structure">{t("Только колонки и настройки")}</option><option value="full">{t("Колонки, карточки, комментарии и договорённости")}</option></select></label><p className="muted">{t("Голоса, реакции и приглашения не переносятся.")}</p></Form>}
+      {mode==='copy'&&copySource&&<CopyBoardForm source={copySource} onCreated={id=>{setMode(null);location.hash='board='+id;}}/>}
       {mode==='board'&&<Form label={t("Создать доску")} onSave={async data=>{const selected=custom.find(t=>t.id===data.template);const {id}=await api<{id:string}>('/boards',selected?{...data,template:'custom',columns:selected.columns,settings:selected.settings}:{...data,locale});setMode(null);location.hash='board='+id;}}><label>{t("Название")}<input name="title" required maxLength={100} placeholder={t("Ретро спринта")}/></label><label>{t("Шаблон")}<select name="template" required>{Object.entries(templates).map(([id,template])=><option key={id} value={id}>{t(template.label)}</option>)}{custom.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button type="button" onClick={()=>{editTemplate();setMode('templates');}}>{t("Управление шаблонами")}</button></Form>}
       {mode==='templates'&&<><div className="template-list">{custom.map(template=><div key={template.id}><button onClick={()=>editTemplate(template)}>{template.label} · {template.columns.length}{" "+t("кол.")}</button><button className="danger" aria-label={t("Удалить")+" "+template.label} onClick={()=>{if(confirm(t("Удалить шаблон?"))){saveTemplates(custom.filter(x=>x.id!==template.id));if(templateId===template.id)editTemplate();}}}><StudioIcon name="close"/></button></div>)}</div><button onClick={()=>editTemplate()}><StudioIcon name="plus"/>{t("Новый шаблон")}</button><Form key={templateId??'new'} label={t("Сохранить шаблон")} onSave={async data=>{const columns=draft.map(column=>column.name.trim());const label=String(data.label).trim();if(!label||columns.some(c=>!c||c.length>60))throw Error(t("Заполните название и все колонки"));const settings=custom.find(template=>template.id===templateId)?.settings;
           const colors=Object.keys(accents);

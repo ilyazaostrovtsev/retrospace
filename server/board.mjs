@@ -12,7 +12,7 @@ const englishTemplateColumns = {
 };
 const stages = ['collect', 'discuss', 'vote', 'actions', 'done'];
 const emoji = ['👍', '💜', '🎉', '🌚', '😂', '🔥', '❤️', '👏', '🤔', '😢', '😡', '👎', '🚀', '👀', '💯', '🙌'];
-const accents = ['violet', 'green', 'blue', 'amber', 'rose'];
+export const accents = ['violet', 'green', 'blue', 'amber', 'rose'];
 const boardThemes = ['light','dark','sunset','forest','ocean','twilight','sand','aurora'];
 const timerTones = ['chime','soft','bell','loud'];
 const validStages = value => Array.isArray(value) && value.every(stage=>stages.includes(stage)) && new Set(value).size === value.length;

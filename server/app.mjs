@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { openDb, transaction } from './db.mjs';
-import { templates, snapshot, mutate, createBoard, fail, string } from './board.mjs';
+import { accents, templates, snapshot, mutate, createBoard, fail, string } from './board.mjs';
 
 const derive = promisify(scrypt);
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -201,8 +201,8 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     const user = requiredUser(request);
     return db.prepare('SELECT b.* FROM boards b JOIN members m ON m.board=b.id WHERE m.user=? ORDER BY b.rowid DESC')
       .all(user.id).map(row => {
-        const { title, stage, archived } = JSON.parse(row.data);
-        return { id: row.id, title, stage, own: row.owner === user.id, archived: archived === true };
+        const { title, stage, archived, columns, columnVersion = 0 } = JSON.parse(row.data);
+        return { id: row.id, title, stage, columns, columnVersion, own: row.owner === user.id, archived: archived === true };
       });
   });
   app.post('/api/boards', async (request, reply) => {
@@ -222,20 +222,33 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     if (row.owner !== user.id) throw fail(403, 'Копировать доску может ведущий');
     if (typeof input.content !== 'boolean') throw fail(400, 'Выберите тип копирования');
     const source = JSON.parse(row.data);
-    const board = createBoard({title:input.title,template:'custom',columns:source.columns});
-    for (const key of ['accents','enabledStages','boardTheme','timerTone','timerSound','budget','anonymous']) {
+    const selected = input.columnIndices;
+    if (selected !== undefined) {
+      if (!Array.isArray(selected) || !selected.length || selected.length > source.columns.length ||
+          selected.some(i=>!Number.isInteger(i) || i<0 || i>=source.columns.length) ||
+          new Set(selected).size !== selected.length) throw fail(400, 'Выберите хотя бы одну колонку');
+      if (input.columnVersion !== (source.columnVersion ?? 0) ||
+          selected.some(i=>input.sourceColumns?.[i] !== source.columns[i])) {
+        throw fail(409, 'Колонки изменились. Обновите страницу и повторите выбор.');
+      }
+    }
+    const indices = source.columns.map((_,i)=>i).filter(i=>!selected || selected.includes(i));
+    const board = createBoard({title:input.title,template:'custom',columns:indices.map(i=>source.columns[i])});
+    board.accents = indices.map(i=>source.accents?.[i] ?? accents[i % accents.length]);
+    for (const key of ['defaultEmoji','enabledStages','boardTheme','timerTone','timerSound','budget','anonymous']) {
       if (source[key] !== undefined) board[key] = source[key];
     }
     board.stage = board.enabledStages?.[0] ?? 'collect';
     board.hidden = input.content ? false : board.stage === 'collect';
     if (input.content) {
-      const copyCard = ({merged, ...card}) => ({
-        ...card, id:randomUUID(), by:user.id, voters:[], reactions:{},
+      const copyCard = ({merged, ...card}, column) => ({
+        ...card, column, id:randomUUID(), by:user.id, voters:[], reactions:{},
         comments:card.comments.map(comment=>({...comment,id:randomUUID()})),
-        ...(merged?.length ? {merged:merged.map(copyCard)} : {})
+        ...(merged?.length ? {merged:merged.map(part=>copyCard(part,column))} : {})
       });
-      board.cards = source.cards.map(copyCard);
-      board.actions = source.actions.map(a=>({...a,id:randomUUID()}));
+      board.cards = source.cards.filter(card=>indices.includes(card.column))
+        .map(card=>copyCard(card,indices.indexOf(card.column)));
+      if (!selected) board.actions = source.actions.map(a=>({...a,id:randomUUID()}));
     }
     const id = randomUUID();
     transaction(db, () => {

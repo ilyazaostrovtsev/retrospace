@@ -169,3 +169,28 @@ test('онлайн-копия SQLite содержит данные из WAL и �
     assert.equal(restored.prepare('SELECT count(*) AS n FROM users').get().n, 1);
   } finally { restored.close(); }
 });
+
+test('выборочная копия сохраняет порядок и цвета, проверяет версию и перенумеровывает карточки', async t => {
+  const f = await fixture(t);
+  const read = async path => (await f.expect(200,'GET',path,undefined,f.owner)).json();
+  await f.change({type:'columnEdit',column:2,name:'Дальше',accent:'rose'});
+  await f.change({type:'cardAdd',column:1,text:'Пропустить'});
+  await f.change({type:'cardAdd',column:2,text:'Оставить'});
+  const source = await read(f.path);
+  const copy = async (options,status=201) => {
+    const response = await f.expect(status,'POST',f.path+'/copy',{
+      title:'Копия', content:true, sourceColumns:source.columns, columnVersion:source.columnVersion, ...options
+    },f.owner);
+    if(status===201) return read('/boards/'+response.json().id);
+  };
+  for (const columnIndices of [[],[1,1],[-1],[3],['1']]) await copy({columnIndices},400);
+  const board = await copy({columnIndices:[2,0]});
+  assert.deepEqual(board.columns,[source.columns[0],'Дальше']);
+  assert.deepEqual(board.accents,[source.accents[0],'rose']);
+  assert.deepEqual(board.cards.map(c=>[c.column,c.text]),[[1,'Оставить']]);
+  assert.deepEqual((await copy({columnIndices:[2],content:false})).cards,[]);
+  assert.equal((await copy({})).cards.length,2);
+  assert.equal((await read(f.path)).cards.length,2);
+  await f.change({type:'columnMove',column:2,destination:0,columnVersion:source.columnVersion});
+  await copy({columnIndices:[2]},409);
+});
