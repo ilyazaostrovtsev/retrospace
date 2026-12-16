@@ -451,3 +451,18 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .workspace .card-delete-dialog { width:min(340px,calc(100% - 24px));padding:18px; }
 .card-delete-dialog fieldset { grid-template-columns:1fr 1fr;margin-top:16px; }
 .card-delete-dialog button.primary { color:var(--danger);background:var(--surface);border-color:currentColor; }
+
+.agreement-list { display:grid;max-width:55rem;gap:.75rem;grid-template-columns:minmax(0,1fr); }
+.workspace .agreement-list > * { margin:0; }
+.agreement-heading,.agreement-meta { display:flex;gap:.65rem;align-items:center; }
+.agreement-heading { justify-content:space-between;align-items:flex-start; }
+.agreement-heading strong { white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55; }
+.agreement-meta { flex-wrap:wrap;margin-top:.4rem;font-size:.81rem;color:var(--muted);overflow-wrap:anywhere; }
+.agreement-meta button { margin-inline-start:auto; }
+.agreement-status { background:var(--soft);border-radius:5px;padding:.2rem .5rem;font-weight:600; }
+.agreement[data-done=true] .agreement-status { color:var(--accent); }
+.agreement form fieldset { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.agreement form label { grid-column:1/-1; }
+@media(max-width:540px) {
+  .agreement-meta button { width:100%; }
+}

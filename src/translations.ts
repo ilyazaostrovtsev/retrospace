@@ -39,6 +39,7 @@ export const english: Readonly<Record<string, string>> = {
   "Добавить карточку:": "Add card:",
   "Договорённостей пока нет.": "No action items yet.",
   "Договорённости": "Action items",
+  "Действия договорённости": "Action item options",
   "Другие реакции": "More reactions",
   "Загрузка…": "Loading…",
   "Закрыть": "Close",

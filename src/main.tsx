@@ -752,25 +752,14 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
 
       </div>
     </>}
-    {tab==='actions' && <section className="panel records">
+    {tab==='actions' && <section className="agreement-list">
       <h2>{t("Договорённости")}</h2>
       {!board.actions.length && <p className="muted">{t("Договорённостей пока нет.")}</p>}
-      {board.actions.map(a=><article key={a.id}><p><strong>{a.text}</strong></p><p>{a.responsible} · {a.done?t("Выполнено"):t("В работе")}</p>
-        {board.own && <>
-          <button onClick={()=>act(()=>change({type:'actionToggle',id:a.id}))}>{a.done?t("Вернуть в работу"):t("Отметить выполненной")}</button>
-          <details><summary>{t("Редактировать")}</summary>
-            <Form label={t("Сохранить")} onSave={data=>change({...data,type:'actionEdit',id:a.id})}>
-              <label>{t("Действие")}<input name="text" defaultValue={a.text} required maxLength={500}/></label>
-              <label>{t("Ответственный")}<input name="responsible" defaultValue={a.responsible} required maxLength={80}/></label>
-            </Form>
-            <button className="danger" onClick={()=>{ if(confirm(t("Удалить договорённость?"))) act(()=>change({type:'actionRemove',id:a.id})); }}>{t("Удалить")}</button>
-          </details>
-        </>}
-      </article>)}
-      {board.own && (board.enabledStages.length===0 || board.stage==='actions') && <Form label={t("Добавить договорённость")} reset onSave={data=>change({...data,type:'actionAdd'})}>
+      {board.actions.map(item=><Agreement key={item.id} item={item} canManage={board.own} change={change} act={act}/>)}
+      {board.own && (board.enabledStages.length===0 || board.stage==='actions') && <div className="panel"><Form label={t("Добавить договорённость")} reset onSave={data=>change({...data,type:'actionAdd'})}>
         <label>{t("Действие")}<input name="text" required maxLength={500}/></label>
         <label>{t("Ответственный")}<input name="responsible" required maxLength={80}/></label>
-      </Form>}
+      </Form></div>}
     </section>}
     {tab==='history' && <section className="panel records"><h2>{t("История встречи")}</h2>
       {!board.history.length && <p className="muted">{t("Событий пока нет.")}</p>}
@@ -781,7 +770,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
 
 const canGroupCards = (board:Board) => board.own && !board.hidden && board.stage!=='done';
 
-function DeleteCardDialog({prompt,onClose,onDelete}:{
+function DeleteDialog({prompt,onClose,onDelete}:{
   prompt:string; onClose:()=>void; onDelete:()=>Promise<unknown>;
 }) {
   const {t} = useLocale();
@@ -795,15 +784,7 @@ function DeleteCardDialog({prompt,onClose,onDelete}:{
   </dialog>;
 }
 
-function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;change:Change;act:(work:()=>Promise<unknown>)=>void;onDragCard:(e:import("react").DragEvent<HTMLElement>)=>void}) {
-  const { t } = useLocale();
-  const update = (type:string, extra:object={})=>change({type,id:card.id,...extra});
-  const [editing,setEditing] = useState(false);
-  const [commentsOpen,setCommentsOpen] = useState(false);
-  const [merging,setMerging] = useState(false);
-  const canGroup = canGroupCards(board);
-  const canMerge = canGroup && board.cards.length>1;
-  const canSplit = canGroup && !!card.merged?.length;
+function useItemMenu(label:string,canMerge=false,canSplit=false) {
   const actionsId = useId();
   const actionsButton = useRef<HTMLButtonElement>(null);
   const actionsPopover = useRef<HTMLDivElement>(null);
@@ -833,6 +814,72 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
     actionsPopover.current?.hidePopover();
     action();
   };
+  const menu = (children:ReactNode) => <>
+        <button ref={actionsButton} className="card-actions-trigger" type="button" popoverTarget={actionsId}
+          aria-label={label} title={label}>
+          <StudioIcon name="moreVertical"/>
+        </button>
+        <div ref={actionsPopover} id={actionsId} className="card-actions-popover" popover="auto"
+          role="group" aria-label={label}
+          onToggle={event=>setActionsOpen(event.currentTarget.matches(':popover-open'))}>
+          {children}
+        </div>
+  </>;
+  return {actionsButton,actionsPopover,runAction,menu};
+}
+
+function Agreement({item,canManage,change,act}:{
+  item:Board['actions'][number]; canManage:boolean; change:Change; act:(work:()=>Promise<unknown>)=>void;
+}) {
+  const {t} = useLocale();
+  const [mode,setMode] = useState<'edit'|'delete'|null>(null);
+  const {menu,runAction} = useItemMenu(t("Действия договорённости"));
+  const close = ()=>setMode(null);
+  return <article className="panel agreement" data-done={item.done}>
+    {canManage && mode==='edit' ?
+      <Form label={t("Сохранить")} onSave={async data=>{
+        await change({...data,type:'actionEdit',id:item.id});
+        close();
+      }}>
+        <label>{t("Действие")}<textarea autoFocus aria-label={t("Действие")} name="text" defaultValue={item.text} required maxLength={500}/></label>
+        <label>{t("Ответственный")}<input name="responsible" defaultValue={item.responsible} required maxLength={80}/></label>
+        <button type="button" onClick={close}>{t("Отмена")}</button>
+      </Form> :
+      <>
+        <div className="agreement-heading">
+          <strong>{item.text}</strong>
+          {canManage && menu(<>
+            <button type="button" onClick={()=>runAction(()=>setMode('edit'))}>
+              <StudioIcon name="edit"/>{t("Редактировать")}
+            </button>
+            <button type="button" className="danger" onClick={()=>runAction(()=>setMode('delete'))}>
+              <StudioIcon name="trash"/>{t("Удалить")}
+            </button>
+          </>)}
+        </div>
+        <div className="agreement-meta">
+          <span>{item.responsible}</span>
+          <span className="agreement-status">{item.done?t("Выполнено"):t("В работе")}</span>
+          {canManage && <button type="button" onClick={()=>act(()=>change({type:'actionToggle',id:item.id}))}>
+            {item.done?t("Вернуть в работу"):t("Отметить выполненной")}
+          </button>}
+        </div>
+        {canManage && mode==='delete' && <DeleteDialog prompt={t("Удалить договорённость?")}
+          onClose={close} onDelete={()=>change({type:'actionRemove',id:item.id})}/>}
+      </>}
+  </article>;
+}
+
+function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;change:Change;act:(work:()=>Promise<unknown>)=>void;onDragCard:(e:import("react").DragEvent<HTMLElement>)=>void}) {
+  const { t } = useLocale();
+  const update = (type:string, extra:object={})=>change({type,id:card.id,...extra});
+  const [editing,setEditing] = useState(false);
+  const [commentsOpen,setCommentsOpen] = useState(false);
+  const [merging,setMerging] = useState(false);
+  const canGroup = canGroupCards(board);
+  const canMerge = canGroup && board.cards.length>1;
+  const canSplit = canGroup && !!card.merged?.length;
+  const {actionsButton,actionsPopover,runAction,menu} = useItemMenu(t("Действия карточки"),canMerge,canSplit);
   const reactionDialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{if(board.hidden || board.stage==='done') reactionDialog.current?.close();},[board.hidden,board.stage]);
   const canEdit = (board.own||card.mine) && (board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage));
@@ -847,13 +894,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
     onDragStart={e=>{if(!draggableCard||dragBlocked.current){e.preventDefault();return;}actionsPopover.current?.hidePopover();onDragCard(e);}}>
     {!editing && <div className="card-heading"><p className="card-body">{card.text}</p>
       {(canEdit || canMerge || canSplit) && <>
-        <button ref={actionsButton} className="card-actions-trigger" type="button" popoverTarget={actionsId}
-          aria-label={t("Действия карточки")} title={t("Действия карточки")}>
-          <StudioIcon name="moreVertical"/>
-        </button>
-        <div ref={actionsPopover} id={actionsId} className="card-actions-popover" popover="auto"
-          role="group" aria-label={t("Действия карточки")}
-          onToggle={event=>setActionsOpen(event.currentTarget.matches(':popover-open'))}>
+        {menu(<>
           {canEdit && <button type="button" onClick={()=>runAction(()=>{setMerging(false);setEditing(true);})}>
             <StudioIcon name="edit"/>{t("Редактировать карточку")}
           </button>}
@@ -866,7 +907,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
           {canEdit && <button type="button" className="danger" onClick={()=>runAction(removeCard)}>
             <StudioIcon name="trash"/>{t("Удалить карточку")}
           </button>}
-        </div>
+        </>)}
       </>}
     </div>}
     <p className="muted byline">{card.author||t("Анонимно")}{card.mine?" "+t("· Ваша карточка"):''}</p>
@@ -913,7 +954,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
         <textarea name="text" aria-label={t("Комментарий")} required maxLength={1000}/>
       </Form>}
     </div>}
-    {canEdit && deleting && <DeleteCardDialog prompt={deletePrompt}
+    {canEdit && deleting && <DeleteDialog prompt={deletePrompt}
       onClose={()=>setDeleting(false)} onDelete={()=>update("cardRemove")}/>}
     {canEdit && editing && <div className="card-edit">
       <Form label={t("Сохранить")} compact onSave={async data=>{
