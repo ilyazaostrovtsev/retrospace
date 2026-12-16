@@ -11,10 +11,10 @@ const origin = 'http://retrospace.test';
 const setup = 'test-bootstrap';
 const password = 'test-password-123';
 
-async function fixture(t) {
+async function fixture(t, giphyPublicKey) {
   const dir = await mkdtemp(join(tmpdir(), 'retrospace-test-'));
   const dbPath = join(dir, 'retro.db');
-  const app = await makeApp({ dbPath, origin, bootstrap: setup });
+  const app = await makeApp({ dbPath, origin, bootstrap: setup, giphyPublicKey });
   t.after(async () => { await app.close(); await rm(dir, { recursive: true, force: true }); });
   const call = (method, url, payload, cookie, requestOrigin = origin) => app.inject({
     method, url: '/api' + url, payload, headers: { origin: requestOrigin, ...(cookie ? { cookie } : {}) }
@@ -242,4 +242,16 @@ test('shared scenes, private GIF cards and grouped comments', async t => {
   const edited=(await f.change({type:'cardEdit',column:0,id:first.id,text:'Updated',gif:''},member)).json();
   assert.ok(!edited.cards.find(c=>c.id===first.id).gif);
   assert.equal((await f.change({type:'background',scene:null})).json().background,null);
+});
+
+test('GIPHY client configuration is available on an authorized board only', async t => {
+  const f = await fixture(t,'public-fixture');
+  const board = await f.expect(200,'GET',f.path,undefined,f.owner);
+  assert.equal(board.json().giphyPublicKey,'public-fixture');
+  assert.match(board.headers['content-security-policy'],/connect-src [^;]*https:\/\/api\.giphy\.com/);
+  const denied = await f.call('GET',f.path);
+  assert.ok(denied.statusCode>=400);
+  assert.ok(!denied.body.includes('public-fixture'));
+  const list = await f.expect(200,'GET','/boards',undefined,f.owner);
+  assert.ok(!list.body.includes('public-fixture'));
 });

@@ -1,3 +1,4 @@
+import {GiphyResults} from './GiphyResults';
 import {useEffect,useRef,useState} from 'react';
 import {useLocale} from './locale';
 import {StudioIcon} from './icons';
@@ -21,10 +22,11 @@ export function Gif({value}:{value?:string}) {
   </button>;
 }
 
-export function GifField({initial=''}:{initial?:string}) {
+export function GifField({initial='',apiKey}:{initial?:string;apiKey?:string}) {
   const {t} = useLocale();
   const [value,setValue] = useState(initial);
   const [open,setOpen]=useState(false);
+  const [localOnly,setLocalOnly]=useState(false);
   const [query,setQuery] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -40,24 +42,33 @@ export function GifField({initial=''}:{initial?:string}) {
   const url=URL.canParse?.(link) && new URL(link);
   const valid=url && media.hosts.includes(url.hostname) && url.origin==='https://'+url.hostname &&
     !url.username && !url.password && /\.gif$/i.test(url.pathname);
+  const search=apiKey && !localOnly;
+  const looksLikeLink=/^(?:[a-z]+:|www\.|\/)/i.test(link);
+  const placeholder=t(search?"Поиск в GIPHY":"Поиск или ссылка на GIF");
   return <div className="gif-field">
     <input type="hidden" name="gif" value={value} ref={field}/>
     <button type="button" className="gif-trigger" aria-label={t("Добавить GIF")} onClick={()=>{
-      setQuery('');setOpen(true);dialog.current?.showModal();
+      setQuery('');setLocalOnly(false);setOpen(true);dialog.current?.showModal();
+      dialog.current?.querySelector('input')?.focus();
     }}>GIF</button>
     {value && <><Gif key={value} value={value}/><button type="button" aria-label={t("Убрать GIF")} onClick={()=>choose('')}><StudioIcon name="close"/></button></>}
     <dialog onClose={()=>setOpen(false)} className="home-dialog gif-picker" ref={dialog} aria-label={t("Добавить GIF")}>
       <header><strong>{t("Добавить GIF")}</strong><button type="button" aria-label={t("Закрыть")} onClick={()=>dialog.current?.close()}><StudioIcon name="close"/></button></header>
-      <input type="search" value={query} maxLength={1024} placeholder={t("Поиск или ссылка на GIF")} aria-label={t("Поиск или ссылка на GIF")}
+      <input type="search" value={query} maxLength={1024} placeholder={placeholder} aria-label={placeholder}
         onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(valid)choose(link);}}}/>
       {open && (valid ? <button type="button" className="gif-attach" onClick={()=>choose(link)}>{t("Вставить GIF")}</button> :
+        looksLikeLink ? <small>{t("Нужна прямая ссылка на GIF с GIPHY или Tenor")}</small> :
+        search && link ? (link.length>50 ? <small>{t("До 50 символов для поиска")}</small> :
+          <GiphyResults key={link} query={link} apiKey={apiKey} choose={choose}/>) :
         <div className="gif-grid">{Object.entries(gifs).filter(([id,label])=>
           (id+' '+t(label)).toLowerCase().includes(link.toLowerCase())).map(([id,label])=>
             <button type="button" key={id} onClick={()=>choose(id)} aria-label={t(label)}>
               <picture><source media="(prefers-reduced-motion: reduce)" srcSet={'/gifs/'+id+'.webp'}/>
               <img src={'/gifs/'+id+'.gif'} alt=""/></picture>{t(label)}
             </button>)}</div>)}
-      <small>{t("Поиск по подборке. Для внешней GIF вставьте прямую ссылку .gif с GIPHY или Tenor.")}</small>
+      {apiKey ? <button type="button" className="gif-attach" onClick={()=>setLocalOnly(v=>!v)}>
+        {t(localOnly?"Поиск в GIPHY":"Встроенные GIF")}
+      </button> : <small>{t("Поиск по подборке. Для внешней GIF вставьте прямую ссылку .gif с GIPHY или Tenor.")}</small>}
     </dialog>
   </div>;
 }

@@ -509,3 +509,7 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 }
 .gif-player img { display:block;max-width:100%;max-height:220px;object-fit:contain; }
 .workspace .gif-field .gif-player img { max-height:54px; }
+.giphy-results { max-height:50dvh;overflow:auto;overscroll-behavior:contain;margin-bottom:8px; }
+.giphy-results > strong { display:block;font-size:.75rem;margin-bottom:6px; }
+.giphy-results .gif-grid img { object-fit:contain; }
+.giphy-results [role=status] { font-size:.82rem;color:var(--muted); }

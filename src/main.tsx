@@ -24,7 +24,7 @@ type Card = {
   reactions:{emoji:string; count:number; mine:boolean}[];
 };
 type Board = Summary & {
-  background:Background|null;
+  background:Background|null; giphyPublicKey?:string;
   defaultEmoji:string; boardTheme:string|null; timerTone:TimerTone; timerSound:boolean; enabledStages:Stage[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
   online?:{id:string;name:string;self?:boolean; guest?:boolean}[]; now:number; budget:number; votesUsed:number; revision:number;
   accents:(keyof typeof accents)[]; publicKey:string|null;
@@ -736,7 +736,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
             </div>
             {(board.enabledStages.length===0 || board.stage==='collect') && <div className="card-compose">{compose!==column&&<button className="compose-toggle" type="button" aria-label={t("Добавить карточку:")+" "+title} aria-expanded={false} onClick={()=>setCompose(column)}><StudioIcon name="plus"/></button>}{compose===column&&<Form compact label={t("Добавить карточку")} onSave={async data=>{await change({type:'cardAdd',column,text:data.text,gif:data.gif});setCompose(null);}}>
               <textarea autoFocus name="text" aria-label={t("Карточка:")+" "+title} placeholder={t("Запишите мысль…")} maxLength={2000}/>
-              <GifField/>
+              <GifField apiKey={board.giphyPublicKey}/>
               <button type="button" className="compose-cancel" title={t("Отмена")} aria-label={t("Отмена")} onClick={()=>setCompose(null)}><StudioIcon name="close"/></button>
             </Form>}</div>}
             {cards.map(card=>{
@@ -995,7 +995,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
       {card.comments.map(c=><div className="comment" key={c.id}><strong>{c.author||t("Анонимно")}</strong>{c.text && <p>{c.text}</p>}<Gif value={c.gif}/></div>)}
       {board.stage!=='done' && <Form label={t("Отправить")} reset onSave={data=>update('comment',data)}>
         <textarea name="text" aria-label={t("Комментарий")} maxLength={1000}/>
-        <GifField/>
+        <GifField apiKey={board.giphyPublicKey}/>
       </Form>}
     </div>}
     {canEdit && deleting && <DeleteDialog prompt={deletePrompt}
@@ -1007,7 +1007,7 @@ function CardView({card,board,change,act,onDragCard}:{card:Card;board:Board;chan
       }}>
         <textarea autoFocus name="text" aria-label={t("Текст карточки")} defaultValue={card.text} maxLength={2000}/>
         <select name="column" aria-label={t("Колонка")} defaultValue={card.column}>{board.columns.map((title,i)=><option key={i} value={i}>{title}</option>)}</select>
-        <GifField initial={card.gif}/>
+        <GifField apiKey={board.giphyPublicKey} initial={card.gif}/>
         <div className="edit-tools"><button type="button" title={t("Отмена")} aria-label={t("Отмена")} onClick={()=>setEditing(false)}><StudioIcon name="close"/></button><button type="button" className="danger" title={t("Удалить карточку")} aria-label={t("Удалить карточку")} onClick={removeCard}><StudioIcon name="trash"/></button></div>
       </Form>
     </div>}

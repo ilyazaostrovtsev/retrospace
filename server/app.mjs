@@ -15,7 +15,7 @@ const secret = () => randomBytes(32).toString('base64url');
 const day = 86_400_000;
 const dummySalt = randomBytes(16).toString('hex');
 
-export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = false }) {
+export async function makeApp({ dbPath, origin, bootstrap, staticDir, giphyPublicKey, logger = false }) {
   const secure = new URL(origin).protocol === 'https:';
   const liveOrigin = origin.replace(/^http/, 'ws');
   const cookie = (value, days, name = 'retrospace') => `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${days * 86400}${secure ? '; Secure' : ''}`;
@@ -66,7 +66,7 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
     const names = new Map(namesByBoard.all(row.id).map(u => [u.id, u.name]));
     const state = snapshot(row, user, names);
     const online = [...new Set([...sockets].filter(p=>p.board===row.id && p.ws.readyState===1 && canListen(p)).map(p=>p.user))];
-    return {...state,online:online.map((id,index)=>({id:state.anonymous?String(index):id,name:state.anonymous?'Участник':names.get(id)??'Гость',self:id===user,...(!state.anonymous && !names.has(id) ? {guest:true} : {})}))};
+    return {...state,giphyPublicKey,online:online.map((id,index)=>({id:state.anonymous?String(index):id,name:state.anonymous?'Участник':names.get(id)??'Гость',self:id===user,...(!state.anonymous && !names.has(id) ? {guest:true} : {})}))};
   };
   const payload = (request) => {
     if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) throw fail(400, 'Ожидаются данные формы');
@@ -103,7 +103,7 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, logger = f
   app.addHook('onRequest', async (request, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff')
       .header('Referrer-Policy', 'no-referrer')
-      .header('Content-Security-Policy', `default-src 'self'; img-src 'self' ${media.hosts.map(host=>'https://'+host).join(' ')}; connect-src 'self' ${liveOrigin}; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
+      .header('Content-Security-Policy', `default-src 'self'; img-src 'self' ${media.hosts.map(host=>'https://'+host).join(' ')}; connect-src 'self' https://api.giphy.com ${liveOrigin}; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
     if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.origin !== origin) {
       throw fail(403, 'Недопустимый источник запроса');
