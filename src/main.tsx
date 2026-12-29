@@ -122,7 +122,7 @@ function DesignSwitch() {
       setOrbit(!orbit);
       localStorage.setItem('retrospace.design', orbit ? 'classic' : 'orbit');
     }}>
-    <StudioIcon name="sparkle"/><span>{t("Орбита")}</span><i aria-hidden="true"/>
+    <StudioIcon name="sparkle"/><span>{t("Дизайн «Орбита»")}</span><i aria-hidden="true"/>
   </button>;
 }
 
@@ -175,12 +175,32 @@ function App() {
     <header className="top"><div className="top-inner">
       <a href="#" className="brand"><img className="brand-logo" src="/retrospace.svg" alt="" width="32" height="32"/> RetroSpace</a>
       <div className="tools">
-        {user && <span className="user studio-user"><span className="studio-avatar" aria-hidden="true">{user.name.slice(0,1).toUpperCase()}</span>{user.name}</span>}
-        <DesignSwitch/>
-        <button className="theme-trigger" onClick={()=>themeDialog.current?.showModal()} aria-label={t("Выбрать тему")} title={t("Оформление")} aria-haspopup="dialog"><StudioIcon name="palette"/></button>
-        <dialog ref={themeDialog} className="theme-dialog" aria-label={t("Оформление")} onClick={e=>{if(e.target===e.currentTarget)themeDialog.current?.close();}}><div className="theme-dialog-body"><header><div><h2>{t("Оформление")}</h2><p className="muted">{t("Выберите настроение рабочего пространства")}</p></div><button type="button" aria-label={t("Закрыть")} onClick={()=>themeDialog.current?.close()}><StudioIcon name="close"/></button></header><ThemePicker selected={theme} onSelect={setTheme}/><p className="muted theme-note">{t("Личная тема сохраняется в браузере. На доске с общим оформлением действует тема ведущего.")}</p></div></dialog>
-        {user && <button onClick={()=>void api('/logout',{}).then(signedOut).catch(err=>setError(errorText(err)))}>{t("Выйти")}</button>}
+        <button type="button" className={user?"studio-user":"theme-trigger"}
+          onClick={()=>themeDialog.current?.showModal()} aria-haspopup="dialog"
+          aria-label={user?user.name+" · "+t("Оформление"):t("Оформление")} title={t("Оформление")}>
+          {user ? <>
+            <span className="studio-avatar" aria-hidden="true">{user.name.slice(0,1).toUpperCase()}</span>
+            <span className="profile-name">{user.name}</span>
+            <StudioIcon name="chevronDown"/>
+          </> : <StudioIcon name="palette"/>}
+        </button>
+        {user && <button type="button" className="sign-out" title={t("Выйти")} aria-label={t("Выйти")}
+          onClick={()=>void api('/logout',{}).then(signedOut).catch(err=>setError(errorText(err)))}>
+          <StudioIcon name="logout"/>
+        </button>}
       </div>
+      <dialog ref={themeDialog} className="theme-dialog" aria-label={t("Оформление")}
+        onClick={e=>{if(e.target===e.currentTarget)themeDialog.current?.close();}}>
+        <div className="theme-dialog-body">
+          <header>
+            <div><h2>{t("Оформление")}</h2><p className="muted">{t("Выберите настроение рабочего пространства")}</p></div>
+            <button type="button" aria-label={t("Закрыть")} onClick={()=>themeDialog.current?.close()}><StudioIcon name="close"/></button>
+          </header>
+          <DesignSwitch/>
+          <ThemePicker selected={theme} onSelect={setTheme}/>
+          <p className="muted theme-note">{t("Личная тема сохраняется в браузере. На доске с общим оформлением действует тема ведущего.")}</p>
+        </div>
+      </dialog>
     </div></header>
     <main className={boardId?'workspace':undefined}>
       {error && <p className="error" role="alert">{t(error)}</p>}
