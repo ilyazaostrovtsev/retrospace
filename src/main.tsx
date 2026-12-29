@@ -1,3 +1,4 @@
+import { TimerFlight } from './TimerFlight';
 import {Animal,type AnimalId} from './Animal';
 import animals from '../server/animals.json';
 import {BackgroundPicker,Gif,GifField} from './media';
@@ -28,7 +29,7 @@ type Card = {
 };
 type Board = Summary & {
   background:Background|null; giphyPublicKey?:string;
-  defaultEmoji:string; boardTheme:string|null; timerTone:TimerTone; timerSound:boolean; enabledStages:Stage[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
+  defaultEmoji:string; boardTheme:string|null; timerTone:TimerTone; timerSound:boolean; enabledStages:Stage[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; timerDurationMs:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
   online?:{id:string;name:string;self?:boolean; guest?:boolean;animal?:AnimalId}[]; now:number; budget:number; votesUsed:number; revision:number;
   accents:string[]; publicKey:string|null;
   actions:{id:string; text:string; responsible:string; done:boolean}[];
@@ -383,7 +384,8 @@ function BoardTimer({board,clock,change,act}:{
   const [tick,setTick] = useState(0);
   const now = Date.now()+clock;
   const sound = useTimerSound(board.deadline,now,board.timerSound,board.timerTone);
-  const remaining = Math.max(0,Math.ceil((board.pausedMs ?? ((board.deadline??0)-now))/1000));
+  const remainingMs = Math.max(0,board.pausedMs ?? ((board.deadline??0)-now));
+  const remaining = Math.ceil(remainingMs/1000);
   const running=!!board.deadline && remaining>0;
   const paused=!!board.pausedMs;
   const formatted = String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');
@@ -397,6 +399,7 @@ function BoardTimer({board,clock,change,act}:{
   },[board.deadline,clock,paused,running,remaining,tick]);
 
   return (
+    <>
     <div className="timer" data-running={running} data-paused={paused}><span><span className="orbit-icon"><StudioIcon name="clock"/></span>{t("Таймер")}</span><strong data-urgent={running && remaining<=30}>{formatted}</strong>
       {board.own && <button type="button" aria-pressed={board.timerSound} disabled={board.stage==='done'} onClick={()=>act(async()=>{if(!board.timerSound) void sound.unlock().catch(()=>{}); await change({type:'timerSound',enabled:!board.timerSound});})}><StudioIcon name={board.timerSound?"bell":"bellOff"}/>{t("Звук всем")}</button>}
       {!board.own && board.timerSound && <span className="muted"><StudioIcon name="bell"/>{t("Звук включён ведущим")}</span>}
@@ -433,6 +436,9 @@ function BoardTimer({board,clock,change,act}:{
         <button type="button" className="timer-control" aria-label={t("Стоп")} title={t("Стоп")}
           onClick={()=>act(()=>change({type:'timer',seconds:0}))}><StudioIcon name="stop"/></button>
       </>)}</div>
+    {board.stage!=='done' && (board.timerDurationMs || (!running && !paused)) &&
+      <TimerFlight duration={board.timerDurationMs} remaining={remainingMs} paused={paused}/>}
+    </>
   );
 }
 

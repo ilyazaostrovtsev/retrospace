@@ -1,0 +1,72 @@
+/* A compact flight path in the meeting toolbar. */
+.studio-meeting .flight {
+  --signal:var(--accent);
+  --glow:color-mix(in srgb,var(--signal) 45%,transparent);
+  flex:1 1 16rem;
+  min-width:0;
+  position:relative;
+  overflow:clip;
+  isolation:isolate;
+  align-self:center;
+  display:flex;
+  align-items:center;
+  height:2.25rem;
+  margin-inline:.25rem;
+  padding-inline:3.75rem 3.5rem;
+  background:
+    radial-gradient(1.3px 1.3px at 28px 20%,var(--glow) 80%,transparent) 0 0/169px 100%,
+    radial-gradient(1px 1px at 54px 78%,var(--glow) 80%,transparent) 0 0/113px 100%,
+    radial-gradient(1px 1px at 80px 31%,var(--glow) 80%,transparent) 0 0/101px 100%,
+    linear-gradient(90deg,transparent,color-mix(in srgb,var(--signal) 6%,transparent),transparent);
+}
+.flight-sparkles { position:absolute; right:0; width:4.5rem; opacity:0; transform-origin:75% 50% }
+.flight::before,.flight::after {
+  content:""; position:absolute; height:3px; border-radius:3px;
+}
+.flight::before { left:2rem; width:1.8rem; background:linear-gradient(90deg,transparent,#4ec8e3) }
+.flight::after { right:2.5rem; width:1rem; background:linear-gradient(90deg,var(--glow),transparent); z-index:-1 }
+.flight-home,.flight-goal { position:absolute; filter:drop-shadow(0 1px 3px #36316640) }
+.flight-home { left:0; width:1.9rem }
+.flight-goal { right:0; width:2.4rem }
+.flight-track { width:100%; position:relative; height:3px; border-radius:3px;
+  background:repeating-linear-gradient(90deg,var(--glow) 0 5px,transparent 5px 10px) }
+.flight-track::before {
+  content:""; position:absolute; inset:-2px 0;
+  background:radial-gradient(circle,var(--signal) 2px,var(--surface) 2px 3px,transparent 3px)
+    center/25% 100% repeat-x;
+}
+.flight-trail,.flight-position { position:absolute; inset:0 }
+.flight-trail {
+  transform-origin:left;
+  transform:scaleX(var(--progress));
+  background:linear-gradient(90deg,#4ec8e3,var(--signal));
+  border-radius:3px; box-shadow:0 0 7px var(--glow);
+}
+.flight-position { transform:translateX(calc(var(--progress)*100%)) }
+.flight-ship {
+  position:absolute; left:0; top:50%; width:3.1rem;
+  transform:translate(-60%,-50%); filter:drop-shadow(0 1px 2px #1e214b66);
+}
+.flight:not([data-state=running]) .flight-flame { opacity:0 }
+.flight[data-urgent=true] { --signal:var(--danger) }
+.flight[data-state=arrived] .flight-goal { filter:drop-shadow(0 0 5px #ffbc54) }
+.flight[data-state=paused] .flight-track { opacity:.78 }
+@media (prefers-reduced-motion:no-preference) {
+  .flight[data-state=running] .flight-position { animation:fly-across var(--duration) linear both }
+  .flight[data-state=running] .flight-trail { animation:draw-trail var(--duration) linear both }
+  .flight[data-state=running] .flight-flame {
+    transform-origin:24px 18px;
+    animation:thruster .25s ease-in-out infinite alternate;
+  }
+  .flight[data-state=running] .flight-ship { animation:cruise 2.8s ease-in-out infinite alternate }
+}
+@keyframes fly-across { from { transform:translateX(0) } to { transform:translateX(100%) } }
+@keyframes draw-trail { from { transform:scaleX(0) } to { transform:scaleX(1) } }
+@keyframes thruster { from { transform:scaleX(.65);opacity:.82 } to { transform:scaleX(1) } }
+@keyframes cruise { from { transform:translate(-60%,-55%) rotate(-3deg) } to { transform:translate(-60%,-45%) rotate(2deg) } }
+.studio-meeting:has(.studio-stages) .flight[data-state=idle] { display:none }
+@media (max-width:760px) {
+  .studio-meeting:has(.flight) { grid-template-columns:minmax(0,1fr) }
+  .studio-meeting .flight[data-state=idle] { display:none }
+  .studio-meeting .flight { height:2rem; margin-inline:0 }
+}

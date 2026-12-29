@@ -1,4 +1,5 @@
 export const english: Readonly<Record<string, string>> = {
+  "Прогресс таймера": "Timer progress",
   "Лисёнок": "Fox",
   "Панда": "Panda",
   "Зайчонок": "Bunny",

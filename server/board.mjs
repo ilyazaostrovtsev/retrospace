@@ -52,7 +52,7 @@ export function createBoard(input) {
   const board = {
     title: string(input.title, 100), columns: input.template === 'custom' ? input.columns.map(c=>string(c,60)) : [...(input.locale === 'en' ? englishTemplateColumns[input.template] : templates[input.template].columns)],
     cards: [], actions: [], history: [], stage: 'collect', hidden: true, anonymous: false,
-    deadline: null, budget: 5, revision: 0
+    deadline: null, timerDurationMs: null, budget: 5, revision: 0
   };
   if (input.settings === undefined) return board;
   const settings = input.settings;
@@ -87,7 +87,7 @@ export function snapshot(row, user, names, now = Date.now()) {
   const votesUsed = usedVotes(b, user);
   return {
     background:b.background ?? null, defaultEmoji: b.defaultEmoji ?? '👍', boardTheme: b.boardTheme ?? null, timerTone: b.timerTone ?? 'chime', timerSound: b.timerSound ?? false, enabledStages: b.enabledStages ?? stages, title: b.title, columns: b.columns, stage: b.stage, hidden: b.hidden, anonymous: b.anonymous,
-    archived: b.archived === true, deadline: b.deadline, pausedMs: b.pausedMs ?? null, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
+    archived: b.archived === true, deadline: b.deadline, timerDurationMs: b.timerDurationMs ?? null, pausedMs: b.pausedMs ?? null, budget: b.budget, revision: b.revision, actions: b.actions, history: b.history,
     id: row.id, own, isOwner, members: isOwner ? [...names].filter(([id])=>id!==row.owner).map(([id,name])=>({id,name,facilitator:(b.facilitators??[]).includes(id)})) : [], now, votesUsed, columnVersion: b.columnVersion ?? 0,
     accents: b.columns.map((_, index) => b.accents?.[index] ?? accents[index % accents.length]),
     publicKey: own ? b.publicKey ?? null : null,
@@ -169,7 +169,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       if (!b.enabledStages.includes(b.stage)) {
         b.stage = b.enabledStages[0] ?? 'collect';
         if (b.stage !== 'collect') b.hidden = false;
-        if (b.stage === 'done') { b.deadline = null; b.pausedMs = null; }
+        if (b.stage === 'done') { b.deadline = null; b.pausedMs = null; b.timerDurationMs = null; }
       }
       label = 'Изменены этапы встречи';
       break;
@@ -244,7 +244,7 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       const next = stages.indexOf(input.stage);
       demand(next !== -1 && (b.enabledStages ?? stages).includes(input.stage), 'Неизвестный этап');
       if (next >= 1) b.hidden = false;
-      if (next === 4) { b.deadline = null; b.pausedMs = null; }
+      if (next === 4) { b.deadline = null; b.pausedMs = null; b.timerDurationMs = null; }
       b.stage = input.stage;
       label = 'Изменён этап';
       break;
@@ -291,7 +291,8 @@ export function mutate(b, input, user, owner, now = Date.now()) {
       facilitator();
       demand(Number.isInteger(input.seconds) && input.seconds >= 0 && input.seconds <= 7200);
       b.pausedMs = null;
-      b.deadline = input.seconds ? now + input.seconds * 1000 : null;
+      b.timerDurationMs = input.seconds ? input.seconds * 1000 : null;
+      b.deadline = b.timerDurationMs ? now + b.timerDurationMs : null;
       label = input.seconds ? 'Таймер запущен' : 'Таймер остановлен';
       break;
     case 'timerPause':

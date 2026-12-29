@@ -319,3 +319,24 @@ test('guest animal avatars are distinct, stable across tabs and hidden in anonym
     for(const ws of peers)ws.close();
   }
 });
+
+test('flight duration is shared across joins and pauses, and resets with the timer', async t=>{
+  const f=await fixture(t);
+  const member=f.cookie(await f.register('pilot',{invite:await f.issue()}));
+  const read=async()=> (await f.expect(200,'GET',f.path,undefined,member)).json();
+  assert.equal((await read()).timerDurationMs,null);
+  await f.change({type:'timer',seconds:120});
+  assert.equal((await read()).timerDurationMs,120000);
+  const pause=(await f.change({type:'timerPause'})).json();
+  assert.equal(pause.timerDurationMs,120000);
+  assert.equal((await read()).pausedMs,pause.pausedMs);
+  const resume=(await f.change({type:'timerResume'})).json();
+  assert.equal(resume.timerDurationMs,120000);
+  assert.ok(resume.deadline-resume.now<=pause.pausedMs);
+  await f.change({type:'timer',seconds:0});
+  assert.equal((await read()).timerDurationMs,null);
+  await f.change({type:'timer',seconds:60});
+  assert.equal((await read()).timerDurationMs,60000);
+  await f.change({type:'stage',stage:'done'});
+  assert.equal((await read()).timerDurationMs,null);
+});
