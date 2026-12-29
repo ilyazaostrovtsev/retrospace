@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="160" viewBox="0 0 300 160">
+ <defs>
+  <g id="burst" fill="none" stroke-linecap="round" stroke-width="2.5">
+   <path id="rays" d="M0-11V-29M0-36v-2M11 0H29M36 0h2M0 11V29M0 36v2M-11 0H-29M-36 0h-2"/>
+   <use href="#rays" transform="rotate(45)"/><use href="#rays" transform="rotate(22.5) scale(.7)"/><use href="#rays" transform="rotate(67.5) scale(.7)"/>
+  </g>
+ </defs>
+ <use href="#burst" stroke="#ffcc84" transform="translate(52 65) rotate(-8)"/>
+ <use href="#burst" stroke="#ed92db" transform="translate(215 108) scale(.83)"/>
+ <path stroke="#bcbaff" stroke-width="4" stroke-linecap="round" d="M7 120h.1M111 38h.1M135 111h.1M191 32h.1M262 48h.1M269 134h.1M70 147h.1"/>
+</svg>

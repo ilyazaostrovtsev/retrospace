@@ -15,7 +15,7 @@ const stages = ['collect', 'discuss', 'vote', 'actions', 'done'];
 const emoji = ['👍', '💜', '🎉', '🌚', '😂', '🔥', '❤️', '👏', '🤔', '😢', '😡', '👎', '🚀', '👀', '💯', '🙌'];
 export const accents = ['violet', 'green', 'blue', 'amber', 'rose'];
 const validAccent = value => typeof value==='string' && (accents.includes(value) || /^#[0-9a-f]{6}$/i.test(value));
-const boardThemes = ['light','dark','sunset','forest','ocean','twilight','sand','aurora'];
+const boardThemes = ['light','dark','sunset','forest','ocean','twilight','sand','aurora','frost','pine','ginger','midnight'];
 const timerTones = ['chime','soft','bell','loud'];
 const validStages = value => Array.isArray(value) && value.every(stage=>stages.includes(stage)) && new Set(value).size === value.length;
 export const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });

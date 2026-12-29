@@ -405,7 +405,6 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
   .studio-search { flex-basis:100%;max-width:none; }
 }
 
-.board-theme-grid { margin-top:.875rem; }
 .save-board-template summary {
   display:flex;
   align-items:center;
@@ -541,3 +540,46 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
 .column-color input::-webkit-color-swatch { border:0;border-radius:3px; }
 .column-color input::-moz-color-swatch { border:0;border-radius:3px; }
 .compact-add form { top:calc(100% + 8px); }
+
+.theme-picker h3 { margin:1rem 0 .6rem;font-size:.86rem; }
+.theme-picker .theme-choice-label { overflow-wrap:anywhere; }
+:root[data-theme=frost],.theme-preview[data-palette=frost] {
+  color-scheme:light; --bg:#e5f3fc; --surface:#fbfdff; --soft:#deedf9; --ink:#163049;
+  --muted:#415e76; --line:#b6cfe3; --accent:#126591; --on-accent:#fff; --danger:#af294b;
+  --wash-a:#cae8ff; --wash-b:#c7e9ef; --motif:url('/holiday/frost.svg');
+}
+:root[data-theme=pine],.theme-preview[data-palette=pine] {
+  color-scheme:dark; --bg:#0b2523; --surface:#163733; --soft:#24473e; --ink:#fff8e9;
+  --muted:#bfd3c7; --line:#416459; --accent:#ffda8a; --on-accent:#302311; --danger:#ffa4a6;
+  --wash-a:#164438; --wash-b:#292f29; --motif:url('/holiday/pine.svg');
+}
+:root[data-theme=ginger],.theme-preview[data-palette=ginger] {
+  color-scheme:light; --bg:#f9eddb; --surface:#fffaf2; --soft:#f5e4d3; --ink:#492920;
+  --muted:#775046; --line:#dec2aa; --accent:#a32941; --on-accent:#fff; --danger:#a41b1b;
+  --wash-a:#ffe1be; --wash-b:#f3d9ce; --motif:url('/holiday/ginger.svg');
+}
+:root[data-theme=midnight],.theme-preview[data-palette=midnight] {
+  color-scheme:dark; --bg:#131632; --surface:#212444; --soft:#31345a; --ink:#faf5ff;
+  --muted:#c2bfe0; --line:#50517a; --accent:#ffcb98; --on-accent:#301d25; --danger:#ff99b9;
+  --wash-a:#31275b; --wash-b:#1c3057; --motif:url('/holiday/midnight.svg');
+}
+:root:is([data-theme=frost],[data-theme=pine],[data-theme=ginger],[data-theme=midnight]) body { isolation:isolate; }
+:root:is([data-theme=frost],[data-theme=pine],[data-theme=ginger],[data-theme=midnight]) body::after {
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+  background:var(--motif) center top / 360px auto repeat;opacity:.14;
+}
+:root:is([data-theme=frost],[data-theme=pine],[data-theme=ginger],[data-theme=midnight]) .top {
+  background-image:url('/holiday/lights.svg');
+  background-repeat:repeat-x;background-size:120px auto;background-position:center top;
+}
+.theme-preview:is([data-palette=frost],[data-palette=pine],[data-palette=ginger],[data-palette=midnight]) {
+  background:var(--motif) center 42% / 170px auto,linear-gradient(135deg,var(--wash-a),var(--bg),var(--wash-b));
+}
+.theme-picker .theme-preview[data-palette] .theme-preview-top { color:var(--ink); }
+.theme-preview:is([data-palette=frost],[data-palette=pine],[data-palette=ginger],[data-palette=midnight]) .theme-preview-columns {
+  margin-top:27px;
+}
+.theme-preview:is([data-palette=frost],[data-palette=pine],[data-palette=ginger],[data-palette=midnight]) .theme-preview-columns > div {
+  min-height:26px;
+}
+.theme-preview:is([data-palette=frost],[data-palette=pine],[data-palette=ginger],[data-palette=midnight]) .theme-preview-columns b:last-child { display:none; }

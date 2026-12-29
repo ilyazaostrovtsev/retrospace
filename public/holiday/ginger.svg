@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="160" viewBox="0 0 300 160">
+ <defs>
+  <g id="house" stroke-linejoin="round">
+   <path d="M-20 23V-5L0-24 20-5V23Z" fill="#c07038"/>
+   <path d="M-24-3 0-26 24-3M-20 21H20" fill="none" stroke="#fff9ef" stroke-width="5" stroke-linecap="round"/>
+   <circle cy="-7" r="4" fill="#fff2b0"/>
+   <path d="M-5 23V10a5 5 0 0 1 10 0v13" fill="#9e2934"/>
+   <path stroke="#fff2b0" stroke-width="6" d="M-13 4v7M13 4v7"/>
+  </g>
+  <path id="star" d="m0-15 4 10 11 1-8 7 2 11-9-6-9 6 2-11-8-7 11-1Z" fill="#bc7337" stroke="#fff" stroke-width="2"/>
+ </defs>
+ <use href="#house" transform="translate(52 68)"/>
+ <use href="#house" transform="translate(219 118) scale(.82)"/>
+ <use href="#star" transform="translate(162 35) rotate(12)"/>
+ <use href="#star" transform="translate(111 124) scale(.7)"/>
+ <path stroke="#b53f38" stroke-width="5" stroke-linecap="round" d="M16 123h.1M92 27h.1M130 94h.1M252 40h.1M279 89h.1M41 16h.1"/>
+</svg>

@@ -73,9 +73,40 @@ function Form({children, label, onSave, reset = false, compact = false, icon = <
     {error && <p className="error" role="alert">{t(error)}</p>}</form>;
 }
 
-const themes = [
+const festiveThemes = [
+  ['frost','Иней','Снежинки и лёд'],
+  ['pine','Ёлочные огни','Хвоя и золото'],
+  ['ginger','Имбирный домик','Корица и клюква'],
+  ['midnight','Полночь','Салют в ночном небе']
+] as const;
+const classicThemes = [
   ['light','День','Чистый свет'],['dark','Ночь','Мягкий графит'],['sunset','Закат','Тёплая терракота'],['forest','Лес','Природный шалфей'],['ocean','Океан','Глубокая синева'],['twilight','Сумерки','Черника и лаванда'],['sand','Песок','Лён и кофе'],['aurora','Северное сияние','Изумруд и индиго']
 ] as const;
+const themes = [...classicThemes,...festiveThemes];
+
+function ThemePicker({selected,onSelect}:{selected:string|null;onSelect:(theme:string)=>void}) {
+  const {t}=useLocale();
+  return <div className="theme-picker">
+    {([['Новогодние темы',festiveThemes],['Основные темы',classicThemes]] as const).map(([heading,choices])=>
+      <section key={heading}>
+        <h3>{t(heading)}</h3>
+        <div className="theme-grid">
+          {choices.map(([id,name,desc])=>
+            <button type="button" className="theme-choice" key={id} aria-pressed={selected===id} onClick={()=>onSelect(id)}>
+              <div className="theme-preview" data-palette={id} aria-hidden="true">
+                <div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div>
+                <div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div>
+              </div>
+              <div className="theme-choice-label"><strong>{t(name)}</strong>{selected===id && <StudioIcon name="check"/>}</div>
+              <small>{t(desc)}</small>
+            </button>
+          )}
+        </div>
+      </section>
+    )}
+  </div>;
+}
+
 function App() {
   const { locale, setLocale, t } = useLocale();
   const nextLocale = locale==='en'?'ru':'en';
@@ -127,7 +158,7 @@ function App() {
       <div className="tools">
         {user && <span className="user studio-user"><span className="studio-avatar" aria-hidden="true">{user.name.slice(0,1).toUpperCase()}</span>{user.name}</span>}
         <button className="theme-trigger" onClick={()=>themeDialog.current?.showModal()} aria-label={t("Выбрать тему")} title={t("Оформление")} aria-haspopup="dialog"><StudioIcon name="palette"/></button>
-        <dialog ref={themeDialog} className="theme-dialog" aria-label={t("Оформление")} onClick={e=>{if(e.target===e.currentTarget)themeDialog.current?.close();}}><div className="theme-dialog-body"><header><div><h2>{t("Оформление")}</h2><p className="muted">{t("Выберите настроение рабочего пространства")}</p></div><button type="button" aria-label={t("Закрыть")} onClick={()=>themeDialog.current?.close()}><StudioIcon name="close"/></button></header><div className="theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={theme===id} onClick={()=>setTheme(id)}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{t(name)}</strong>{theme===id&&<span aria-hidden="true"><StudioIcon name="check"/></span>}</div><small>{t(desc)}</small></button>)}</div><p className="muted theme-note">{t("Личная тема сохраняется в браузере. На доске с общим оформлением действует тема ведущего.")}</p></div></dialog>
+        <dialog ref={themeDialog} className="theme-dialog" aria-label={t("Оформление")} onClick={e=>{if(e.target===e.currentTarget)themeDialog.current?.close();}}><div className="theme-dialog-body"><header><div><h2>{t("Оформление")}</h2><p className="muted">{t("Выберите настроение рабочего пространства")}</p></div><button type="button" aria-label={t("Закрыть")} onClick={()=>themeDialog.current?.close()}><StudioIcon name="close"/></button></header><ThemePicker selected={theme} onSelect={setTheme}/><p className="muted theme-note">{t("Личная тема сохраняется в браузере. На доске с общим оформлением действует тема ведущего.")}</p></div></dialog>
         {user && <button onClick={()=>void api('/logout',{}).then(signedOut).catch(err=>setError(errorText(err)))}>{t("Выйти")}</button>}
       </div>
     </div></header>
@@ -627,7 +658,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
         const result=await api<Board|{offset:number}>(path+'/background',chunk);
         if('revision' in result)accept(result);
       }}/>
-    <section className="panel controls"><h2>{t("Оформление доски")}</h2><p className="muted">{t("Общая тема применяется у всех участников.")}</p><button type="button" aria-pressed={!board.boardTheme} onClick={()=>act(()=>change({type:'boardTheme',theme:null}))}>{t("Личные темы участников")}</button><div className="theme-grid board-theme-grid">{themes.map(([id,name,desc])=><button type="button" key={id} className="theme-choice" aria-pressed={board.boardTheme===id} onClick={()=>act(()=>change({type:'boardTheme',theme:id}))}><div className="theme-preview" data-palette={id}><div className="theme-preview-top"><span className="preview-brand"><img src="/retrospace.svg" alt=""/> RetroSpace</span><i/></div><div className="theme-preview-columns">{[0,1,2].map(n=><div key={n}><i/><b/><b/></div>)}</div></div><div className="theme-choice-label"><strong>{t(name)}</strong>{board.boardTheme===id&&<span><StudioIcon name="check"/></span>}</div><small>{t(desc)}</small></button>)}</div></section>
+    <section className="panel controls"><h2>{t("Оформление доски")}</h2><p className="muted">{t("Общая тема применяется у всех участников.")}</p><button type="button" aria-pressed={!board.boardTheme} onClick={()=>act(()=>change({type:'boardTheme',theme:null}))}>{t("Личные темы участников")}</button><ThemePicker selected={board.boardTheme} onSelect={theme=>act(()=>change({type:'boardTheme',theme}))}/></section>
     {board.isOwner && <section className="panel controls"><h2>{t("Ведущие доски")}</h2><p className="muted">{t("Пригласите коллегу обычной ссылкой. После регистрации или входа и присоединения назначьте его ведущим здесь. Права можно отозвать.")}</p><div className="facilitator-list">{board.members.map(m=><div className="facilitator-row" key={m.id}><span className="facilitator-avatar" aria-hidden="true">{m.name.trim().slice(0,1).toUpperCase()}</span><div className="facilitator-info"><strong>{m.name}</strong><small>{m.facilitator?t("Ведущий"):t("Участник")}</small></div><button type="button" className="facilitator-switch" role="switch" aria-label={t("Права ведущего:")+" "+m.name} aria-checked={m.facilitator} onClick={()=>act(()=>change({type:'facilitator',id:m.id,enabled:!m.facilitator}))}><span/></button></div>)}</div></section>}
     <section className="panel controls"><h2>{t("Реакции карточек")}</h2><p className="muted">{t("Основная реакция отображается у всех участников. Остальные доступны через три точки.")}</p><div className="emoji-grid">{reactionOptions.map(emoji=><button key={emoji} type="button" aria-label={t("Основная реакция")+" "+emoji} aria-pressed={(board.defaultEmoji??'👍')===emoji} onClick={()=>act(()=>change({type:'defaultEmoji',emoji}))}>{emoji}</button>)}</div></section>
     <section className="panel controls"><h2>{t("Сигнал таймера")}</h2><label>{t("Мелодия")}<Select value={board.timerTone} disabled={board.stage==='done'} onChange={e=>act(()=>change({type:'timerTone',tone:e.target.value}))}><option value="chime">{t("Три ноты")}</option><option value="soft">{t("Мягкий сигнал")}</option><option value="bell">{t("Колокольчик")}</option><option value="loud">{t("Громкий сигнал")}</option></Select></label></section>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBoard } from '../server/board.mjs';
+import { createBoard, mutate, snapshot } from '../server/board.mjs';
 
 test('a saved template applies only validated board configuration', () => {
   const settings = {
@@ -41,4 +41,19 @@ test('a saved template applies only validated board configuration', () => {
   assert.equal(legacy.stage, 'collect');
   assert.equal(legacy.hidden, true);
   assert.equal(legacy.budget, 5);
+});
+
+test('holiday themes are shared by facilitators and persist in saved layouts', () => {
+  const board=createBoard({title:'Winter',template:'classic'});
+  for(const theme of ['frost','pine','ginger','midnight']){
+    const change={type:'boardTheme',theme};
+    assert.throws(()=>mutate(board,change,'guest','owner'),{statusCode:403});
+    mutate(board,change,'owner','owner');
+    const view=snapshot({id:'b',owner:'owner',data:JSON.stringify(board)},'guest',new Map());
+    assert.equal(view.boardTheme,theme);
+    const copy=createBoard({title:'Next',template:'custom',columns:board.columns,settings:view});
+    assert.equal(copy.boardTheme,theme);
+  }
+  mutate(board,{type:'boardTheme',theme:null},'owner','owner');
+  assert.equal(board.boardTheme,null);
 });
