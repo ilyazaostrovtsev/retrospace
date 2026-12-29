@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client';
 import type { FormEvent, ReactNode, CSSProperties, SelectHTMLAttributes } from 'react';
 import './style.css';
 import './studio.css';
+import './orbit.css';
 
 const stages = { collect:'Сбор', discuss:'Обсуждение', vote:'Голосование', actions:'Договорённости', done:'Завершено' };
 const reactionOptions = ['👍','💜','🎉','🌚','😂','🔥','❤️','👏','🤔','😢','😡','👎','🚀','👀','💯','🙌'];
@@ -109,6 +110,22 @@ function ThemePicker({selected,onSelect}:{selected:string|null;onSelect:(theme:s
   </div>;
 }
 
+function DesignSwitch() {
+  const { t } = useLocale();
+  const [orbit,setOrbit] = useState(()=>localStorage.getItem('retrospace.design')==='orbit');
+  useLayoutEffect(()=>{
+    document.documentElement.toggleAttribute('data-orbit',orbit);
+  },[orbit]);
+  return <button className="design-switch" type="button" role="switch" aria-checked={orbit}
+    aria-label={t("Дизайн «Орбита»")} title={t(orbit ? "Вернуть классический дизайн" : "Включить дизайн «Орбита»")}
+    onClick={()=>{
+      setOrbit(!orbit);
+      localStorage.setItem('retrospace.design', orbit ? 'classic' : 'orbit');
+    }}>
+    <StudioIcon name="sparkle"/><span>{t("Орбита")}</span><i aria-hidden="true"/>
+  </button>;
+}
+
 function App() {
   const { locale, setLocale, t } = useLocale();
   const nextLocale = locale==='en'?'ru':'en';
@@ -159,6 +176,7 @@ function App() {
       <a href="#" className="brand"><img className="brand-logo" src="/retrospace.svg" alt="" width="32" height="32"/> RetroSpace</a>
       <div className="tools">
         {user && <span className="user studio-user"><span className="studio-avatar" aria-hidden="true">{user.name.slice(0,1).toUpperCase()}</span>{user.name}</span>}
+        <DesignSwitch/>
         <button className="theme-trigger" onClick={()=>themeDialog.current?.showModal()} aria-label={t("Выбрать тему")} title={t("Оформление")} aria-haspopup="dialog"><StudioIcon name="palette"/></button>
         <dialog ref={themeDialog} className="theme-dialog" aria-label={t("Оформление")} onClick={e=>{if(e.target===e.currentTarget)themeDialog.current?.close();}}><div className="theme-dialog-body"><header><div><h2>{t("Оформление")}</h2><p className="muted">{t("Выберите настроение рабочего пространства")}</p></div><button type="button" aria-label={t("Закрыть")} onClick={()=>themeDialog.current?.close()}><StudioIcon name="close"/></button></header><ThemePicker selected={theme} onSelect={setTheme}/><p className="muted theme-note">{t("Личная тема сохраняется в браузере. На доске с общим оформлением действует тема ведущего.")}</p></div></dialog>
         {user && <button onClick={()=>void api('/logout',{}).then(signedOut).catch(err=>setError(errorText(err)))}>{t("Выйти")}</button>}
@@ -244,7 +262,7 @@ function Dashboard() {
   useEffect(()=>{localStorage.setItem('retrospace.boardView',view);},[view]);
   useEffect(()=>{localStorage.setItem('retrospace.favorites',JSON.stringify(favorites));},[favorites]);
   useEffect(()=>{const handler=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();searchRef.current?.focus();}};window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);},[]);
-  const [boards,setBoards] = useState<Summary[]>();
+  const [boards,setBoards] = useState<(Summary & {cover:number})[]>();
   const [editing,setEditing] = useState<string|null>(null);
   const [custom,setCustom] = useState(loadTemplates);
   const saveTemplates=(items:CustomTemplate[])=>{storeTemplates(items);setCustom(items);};
@@ -252,7 +270,7 @@ function Dashboard() {
   const [error,setError] = useState('');
   useEffect(()=>{
     Promise.all([api<Summary[]>('/boards'),api<typeof templates>('/templates')]).then(([list, options])=>{
-      setBoards(list);
+      setBoards(list.map((board,index)=>({...board,cover:(list.length-1-index)%6+1})));
       setTemplates(options);
     }).catch(err=>setError(errorText(err)));
   },[]);
@@ -271,11 +289,11 @@ function Dashboard() {
   const boardCount = visibleBoards?.length ?? 0;
   const boardCountLabel = {one:"доска",few:"доски",many:"досок",other:"досок"};
   return <div className="home-workspace">
-    <div className="home-heading"><div><p className="eyebrow">{t("Рабочее пространство / Мои доски")}</p><h1>{t("Ретроспективы")}</h1><p className="muted">{boardCount}{" "+t(boardCountLabel[new Intl.PluralRules(locale).select(boardCount) as keyof typeof boardCountLabel] ?? "досок")}</p></div><div className="home-tools"><button onClick={()=>{editTemplate();setMode('templates');}}>{t("Шаблоны")}</button><button className="primary" onClick={()=>setMode('board')}><StudioIcon name="plus"/>{t("Новая доска")}</button></div></div>
+    <div className="home-heading"><div><p className="eyebrow">{t("Рабочее пространство / Мои доски")}</p><h1>{t("Ретроспективы")}</h1><p className="muted">{boardCount}{" "+t(boardCountLabel[new Intl.PluralRules(locale).select(boardCount) as keyof typeof boardCountLabel] ?? "досок")}</p></div><div className="home-tools"><button onClick={()=>{editTemplate();setMode('templates');}}><span className="orbit-icon"><StudioIcon name="layers"/></span>{t("Шаблоны")}</button><button className="primary" onClick={()=>setMode('board')}><StudioIcon name="plus"/>{t("Новая доска")}</button></div></div>
     {error && <p className="error" role="alert">{t(error)}</p>}
     <div className="studio-dashboard-tools"><label className="studio-search"><StudioIcon name="search"/><input ref={searchRef} value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Найти доску…")} aria-label={t("Поиск досок")}/><kbd>Ctrl K</kbd></label><div className="studio-dashboard-actions"><button type="button" className="archive-toggle" aria-pressed={showArchive} onClick={()=>setShowArchive(value=>!value)}><StudioIcon name="archive"/>{t("Архив")}</button><div className="studio-view-switch"><button type="button" aria-label={t("Сетка")} aria-pressed={view==='grid'} onClick={()=>setView('grid')}><StudioIcon name="grid"/></button><button type="button" aria-label={t("Список")} aria-pressed={view==='list'} onClick={()=>setView('list')}><StudioIcon name="list"/></button></div></div></div>
     <section className={'home-board-grid studio-view-'+view} aria-label={t("Ваши доски")}>
-      {matchingBoards?.sort((a,b)=>Number(favorites.includes(b.id))-Number(favorites.includes(a.id))).map(b=><article className="home-board" data-stage={b.stage} key={b.id}><div className="home-board-top"><span className="studio-board-mark"><StudioIcon name="grid"/></span><button className="studio-favorite" type="button" aria-label={favorites.includes(b.id)?t("Убрать из избранного"):t("В избранное")} aria-pressed={favorites.includes(b.id)} onClick={()=>setFavorites(old=>old.includes(b.id)?old.filter(x=>x!==b.id):[...old,b.id])}><StudioIcon name="star"/></button>{b.own&&<details className="home-menu"><summary aria-label={t("Действия доски")}><StudioIcon name="more"/></summary><div><button onClick={()=>setEditing(editing===b.id?null:b.id)}>{t("Переименовать")}</button><button onClick={()=>{setCopySource(b);setMode("copy");}}>{t("Копировать")}</button><button className="danger" onClick={()=>{if(confirm(t("Удалить доску «{title}»?").replace("{title}",()=>b.title)))void api('/boards/'+b.id,undefined,'DELETE').then(()=>setBoards(old=>old?.filter(x=>x.id!==b.id))).catch(err=>setError(errorText(err)));}}>{t("Удалить")}</button></div></details>}</div><a className="home-board-link" href={'#board='+b.id}><h2>{b.title}</h2><p className="muted">{t(stages[b.stage])} · {b.own?t("Ведущий"):t("Участник")} <span><StudioIcon name="open"/></span></p></a>
+      {matchingBoards?.sort((a,b)=>Number(favorites.includes(b.id))-Number(favorites.includes(a.id))).map(b=><article className="home-board" data-stage={b.stage} data-cover={b.cover} key={b.id}><div className="home-board-top"><span className="studio-board-mark"><StudioIcon name="grid"/></span><button className="studio-favorite" type="button" aria-label={favorites.includes(b.id)?t("Убрать из избранного"):t("В избранное")} aria-pressed={favorites.includes(b.id)} onClick={()=>setFavorites(old=>old.includes(b.id)?old.filter(x=>x!==b.id):[...old,b.id])}><StudioIcon name="star"/></button>{b.own&&<details className="home-menu"><summary aria-label={t("Действия доски")}><StudioIcon name="more"/></summary><div><button onClick={()=>setEditing(editing===b.id?null:b.id)}>{t("Переименовать")}</button><button onClick={()=>{setCopySource(b);setMode("copy");}}>{t("Копировать")}</button><button className="danger" onClick={()=>{if(confirm(t("Удалить доску «{title}»?").replace("{title}",()=>b.title)))void api('/boards/'+b.id,undefined,'DELETE').then(()=>setBoards(old=>old?.filter(x=>x.id!==b.id))).catch(err=>setError(errorText(err)));}}>{t("Удалить")}</button></div></details>}</div><a className="home-board-link" href={'#board='+b.id}><h2>{b.title}</h2><p className="muted"><span className="board-phase">{t(stages[b.stage])}</span> · {b.own?t("Ведущий"):t("Участник")} <span><StudioIcon name="open"/></span></p></a>
       {editing===b.id&&b.own&&<Form label={t("Сохранить")} onSave={async data=>{const updated=await api<Board>('/boards/'+b.id+'/change',{type:'settings',title:data.title});setBoards(old=>old?.map(x=>x.id===b.id?{...x,title:updated.title}:x));setEditing(null);}}><input aria-label={t("Название")} name="title" defaultValue={b.title} required maxLength={100}/></Form>}</article>)}
       {matchingBoards?.length===0 && (query.trim() || showArchive) && <p className="muted">{t(query.trim()?"Ничего не найдено":"Архив пуст")}</p>}
       {boards&&!showArchive&&!query.trim()&&<button className="home-new" onClick={()=>setMode('board')}><StudioIcon name="plus"/><span>{t("Новая ретроспектива")}</span></button>}
@@ -729,7 +747,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     {err && <p className="error" role="alert">{t(err)} <button onClick={()=>setErr('')}>{t("Закрыть")}</button></p>}
     <nav className="tabs" aria-label={t("Разделы доски")}>
       {(['board','actions','history'] as const).map(key=><button key={key} aria-pressed={tab===key} className={tab===key?'selected':''}
-        onClick={()=>setTab(key)}>{{board:t("Карточки"),actions:t("Договорённости"),history:t("История")}[key]}</button>)}
+        onClick={()=>setTab(key)}><span className="orbit-icon"><StudioIcon name={key==='board'?'grid':key==='actions'?'vote':'history'}/></span>{{board:t("Карточки"),actions:t("Договорённости"),history:t("История")}[key]}</button>)}
     </nav>
     {tab==='board' && <>
       {(board.hidden || board.anonymous || board.stage==='vote') && <p className="muted">
