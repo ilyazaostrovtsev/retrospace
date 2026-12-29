@@ -583,3 +583,6 @@ button { transition:background-color .15s,border-color .15s,color .15s; }
   min-height:26px;
 }
 .theme-preview:is([data-palette=frost],[data-palette=pine],[data-palette=ginger],[data-palette=midnight]) .theme-preview-columns b:last-child { display:none; }
+
+.studio-presence .guest-avatar { overflow:hidden;flex:none; }
+.guest-avatar svg { display:block;width:100%;height:100%; }

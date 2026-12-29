@@ -35,6 +35,11 @@ export function openDb(path) {
       token TEXT NOT NULL, id TEXT NOT NULL, board TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
       expires INTEGER NOT NULL, PRIMARY KEY (token, board)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS guest_avatars (
+      token TEXT NOT NULL, board TEXT NOT NULL, guest TEXT NOT NULL, animal TEXT NOT NULL,
+      PRIMARY KEY (board, token),
+      FOREIGN KEY (token, board) REFERENCES guests(token, board) ON DELETE CASCADE
+    ) STRICT;
     CREATE INDEX IF NOT EXISTS guests_by_board ON guests(board);
   `);
   return db;

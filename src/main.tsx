@@ -1,3 +1,5 @@
+import {Animal,type AnimalId} from './Animal';
+import animals from '../server/animals.json';
 import {BackgroundPicker,Gif,GifField} from './media';
 import type {Background} from './media';
 import { loadTemplates, storeTemplates } from './boardTemplates';
@@ -26,7 +28,7 @@ type Card = {
 type Board = Summary & {
   background:Background|null; giphyPublicKey?:string;
   defaultEmoji:string; boardTheme:string|null; timerTone:TimerTone; timerSound:boolean; enabledStages:Stage[]; cards:Card[]; hidden:boolean; anonymous:boolean; deadline:number|null; pausedMs:number|null; isOwner:boolean; members:{id:string;name:string;facilitator:boolean}[];
-  online?:{id:string;name:string;self?:boolean; guest?:boolean}[]; now:number; budget:number; votesUsed:number; revision:number;
+  online?:{id:string;name:string;self?:boolean; guest?:boolean;animal?:AnimalId}[]; now:number; budget:number; votesUsed:number; revision:number;
   accents:string[]; publicKey:string|null;
   actions:{id:string; text:string; responsible:string; done:boolean}[];
   history:{id:string; label:string; at:number}[];
@@ -590,7 +592,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   if (!board) return <><a href="#" className="back-link"><StudioIcon name="left"/>{" "+t("Все доски")}</a><p role={err?'alert':undefined}>{err?t(err):t("Загрузка…")}</p></>;
   const canGroup = canGroupCards(board);
   const canMoveCards = board.enabledStages.length===0 || ['collect','discuss'].includes(board.stage);
-  const online = board.online?.filter(participant=>focus || !participant.self) ?? [];
+  const online = board.online?.filter(participant=>focus || participant.guest || !participant.self) ?? [];
 
 
   return <>
@@ -617,6 +619,12 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
         {online.length>0 && <div className="studio-presence" role="group" aria-label={t("Участники онлайн")}>
           {online.slice(0,5).map(participant=>{
             const name = board.anonymous || participant.guest ? t(participant.name) : participant.name;
+            if(participant.animal && Object.hasOwn(animals,participant.animal)){
+              const label=[name,t(animals[participant.animal]),...(participant.self?[t("Вы")]:[])].join(' · ');
+              return <span className="studio-avatar guest-avatar" key={participant.id} title={label}>
+                <Animal id={participant.animal} label={label}/>
+              </span>;
+            }
             return <span className="studio-avatar" key={participant.id} title={name}>{name.slice(0,1).toLocaleUpperCase(locale)}</span>;
           })}
           {online.length>5 && <small>+{online.length-5}</small>}

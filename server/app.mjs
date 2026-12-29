@@ -1,8 +1,9 @@
+import animals from './animals.json' with {type:'json'};
 import media from './media.json' with {type:'json'};
 import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import serveStatic from '@fastify/static';
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -62,11 +63,36 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, giphyPubli
   const canListen = (peer) => peer.guest
     ? Boolean(guestSession.get(hash(peer.token), peer.board, Date.now()))
     : Boolean(session(peer.token) && queryBoard.get(peer.board, peer.user));
+  const animalIds = Object.keys(animals);
+  const guestAvatar = (board,token,user) => {
+    const saved = db.prepare('SELECT animal FROM guest_avatars WHERE board=? AND token=? AND guest=?').get(board,token,user);
+    if(saved && animalIds.includes(saved.animal))return saved.animal;
+
+    const active = new Set([...sockets].filter(p=>p.board===board && p.guest).map(p=>p.animal));
+    const counts = new Map(db.prepare('SELECT animal,count(*) AS n FROM guest_avatars WHERE board=? GROUP BY animal')
+      .all(board).map(row=>[row.animal,row.n]));
+    const free = animalIds.filter(id=>!active.has(id));
+    const pool = free.length ? free : animalIds;
+    const min = Math.min(...pool.map(id=>counts.get(id)??0));
+    const choices = pool.filter(id=>(counts.get(id)??0)===min);
+    const animal = choices[randomInt(choices.length)];
+    db.prepare('INSERT OR REPLACE INTO guest_avatars (board,token,guest,animal) VALUES (?,?,?,?)')
+      .run(board,token,user,animal);
+    return animal;
+  };
   const view = (row, user) => {
     const names = new Map(namesByBoard.all(row.id).map(u => [u.id, u.name]));
     const state = snapshot(row, user, names);
-    const online = [...new Set([...sockets].filter(p=>p.board===row.id && p.ws.readyState===1 && canListen(p)).map(p=>p.user))];
-    return {...state,giphyPublicKey,online:online.map((id,index)=>({id:state.anonymous?String(index):id,name:state.anonymous?'Участник':names.get(id)??'Гость',self:id===user,...(!state.anonymous && !names.has(id) ? {guest:true} : {})}))};
+    const online = new Map();
+    for(const peer of sockets) {
+      if(peer.board===row.id && peer.ws.readyState===1 && canListen(peer)) online.set(peer.user,peer);
+    }
+    return {...state,giphyPublicKey,online:[...online.values()].map((peer,index)=>({
+      id:state.anonymous?String(index):peer.user,
+      name:state.anonymous?'Участник':names.get(peer.user)??'Гость',
+      self:peer.user===user,
+      ...(!state.anonymous && peer.guest ? {guest:true,animal:peer.animal} : {})
+    }))};
   };
   const payload = (request) => {
     if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) throw fail(400, 'Ожидаются данные формы');
@@ -382,6 +408,7 @@ export async function makeApp({ dbPath, origin, bootstrap, staticDir, giphyPubli
   }, (ws, request) => {
     const { token, user, guest } = request.boardAccess;
     const peer = { ws, token, user, guest, board: request.params.id, alive: true };
+    if(guest) peer.animal=guestAvatar(peer.board,hash(token),user);
     sockets.add(peer);
     ws.on('close', () => { sockets.delete(peer); if (sockets.size) notify(peer.board); });
     ws.on('pong', () => { peer.alive = true; });

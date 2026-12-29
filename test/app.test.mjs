@@ -288,3 +288,34 @@ test('guest owns comment edits and moderators can delete across merged cards', a
   const after=(await f.change({...remove,id:source},guest)).json();
   assert.deepEqual(after.cards.flatMap(c=>c.comments),[]);
 });
+
+test('guest animal avatars are distinct, stable across tabs and hidden in anonymous mode', async t => {
+  const f=await fixture(t);
+  const {publicKey}= (await f.change({type:'public',enabled:true})).json();
+  const link={id:f.id,key:publicKey};
+  const connect=cookie=>f.app.injectWS('/api/live/'+f.id,{headers:{origin,cookie}});
+  const presence=async cookie=>(await f.expect(200,'GET',f.path,undefined,cookie)).json().online;
+  const peers=[];
+  try {
+    let first;
+    for(let i=0;i<20;i++){
+      const cookie=f.cookie(await f.expect(200,'POST','/guest',link));
+      first??=cookie;
+      peers.push(await connect(cookie));
+    }
+    const online=await presence(f.owner);
+    assert.equal(online.length,20);
+    assert.equal(new Set(online.map(p=>p.animal)).size,20);
+    assert.ok(online.every(p=>p.guest && p.animal));
+    const reopened=f.cookie(await f.expect(200,'POST','/guest',link,first));
+    peers.push(await connect(reopened));
+    const own=await presence(reopened);
+    assert.equal(own.length,20);
+    assert.equal(own.find(p=>p.self).animal,online[0].animal);
+    await f.change({type:'privacy',hidden:true,anonymous:true});
+    const hidden=await presence(f.owner);
+    assert.ok(hidden.every(p=>!('animal' in p) && !('guest' in p) && p.name==='Участник'));
+  } finally {
+    for(const ws of peers)ws.close();
+  }
+});
