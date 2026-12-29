@@ -291,7 +291,7 @@ function Dashboard() {
   return <div className="home-workspace">
     <div className="home-heading"><div><p className="eyebrow">{t("Рабочее пространство / Мои доски")}</p><h1>{t("Ретроспективы")}</h1><p className="muted">{boardCount}{" "+t(boardCountLabel[new Intl.PluralRules(locale).select(boardCount) as keyof typeof boardCountLabel] ?? "досок")}</p></div><div className="home-tools"><button onClick={()=>{editTemplate();setMode('templates');}}><span className="orbit-icon"><StudioIcon name="layers"/></span>{t("Шаблоны")}</button><button className="primary" onClick={()=>setMode('board')}><StudioIcon name="plus"/>{t("Новая доска")}</button></div></div>
     {error && <p className="error" role="alert">{t(error)}</p>}
-    <div className="studio-dashboard-tools"><label className="studio-search"><StudioIcon name="search"/><input ref={searchRef} value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Найти доску…")} aria-label={t("Поиск досок")}/><kbd>Ctrl K</kbd></label><div className="studio-dashboard-actions"><button type="button" className="archive-toggle" aria-pressed={showArchive} onClick={()=>setShowArchive(value=>!value)}><StudioIcon name="archive"/>{t("Архив")}</button><div className="studio-view-switch"><button type="button" aria-label={t("Сетка")} aria-pressed={view==='grid'} onClick={()=>setView('grid')}><StudioIcon name="grid"/></button><button type="button" aria-label={t("Список")} aria-pressed={view==='list'} onClick={()=>setView('list')}><StudioIcon name="list"/></button></div></div></div>
+    <div className="studio-dashboard-tools"><label className="studio-search"><StudioIcon name="search"/><input ref={searchRef} value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Найти доску…")} aria-label={t("Поиск досок")}/><kbd>Ctrl K</kbd></label><div className="studio-dashboard-actions"><WidthTool/><button type="button" className="archive-toggle" aria-pressed={showArchive} onClick={()=>setShowArchive(value=>!value)}><StudioIcon name="archive"/>{t("Архив")}</button><div className="studio-view-switch"><button type="button" aria-label={t("Сетка")} aria-pressed={view==='grid'} onClick={()=>setView('grid')}><StudioIcon name="grid"/></button><button type="button" aria-label={t("Список")} aria-pressed={view==='list'} onClick={()=>setView('list')}><StudioIcon name="list"/></button></div></div></div>
     <section className={'home-board-grid studio-view-'+view} aria-label={t("Ваши доски")}>
       {matchingBoards?.sort((a,b)=>Number(favorites.includes(b.id))-Number(favorites.includes(a.id))).map(b=><article className="home-board" data-stage={b.stage} data-cover={b.cover} key={b.id}><div className="home-board-top"><span className="studio-board-mark"><StudioIcon name="grid"/></span><button className="studio-favorite" type="button" aria-label={favorites.includes(b.id)?t("Убрать из избранного"):t("В избранное")} aria-pressed={favorites.includes(b.id)} onClick={()=>setFavorites(old=>old.includes(b.id)?old.filter(x=>x!==b.id):[...old,b.id])}><StudioIcon name="star"/></button>{b.own&&<details className="home-menu"><summary aria-label={t("Действия доски")}><StudioIcon name="more"/></summary><div><button onClick={()=>setEditing(editing===b.id?null:b.id)}>{t("Переименовать")}</button><button onClick={()=>{setCopySource(b);setMode("copy");}}>{t("Копировать")}</button><button className="danger" onClick={()=>{if(confirm(t("Удалить доску «{title}»?").replace("{title}",()=>b.title)))void api('/boards/'+b.id,undefined,'DELETE').then(()=>setBoards(old=>old?.filter(x=>x.id!==b.id))).catch(err=>setError(errorText(err)));}}>{t("Удалить")}</button></div></details>}</div><a className="home-board-link" href={'#board='+b.id}><h2>{b.title}</h2><p className="muted"><span className="board-phase">{t(stages[b.stage])}</span> · {b.own?t("Ведущий"):t("Участник")} <span><StudioIcon name="open"/></span></p></a>
       {editing===b.id&&b.own&&<Form label={t("Сохранить")} onSave={async data=>{const updated=await api<Board>('/boards/'+b.id+'/change',{type:'settings',title:data.title});setBoards(old=>old?.map(x=>x.id===b.id?{...x,title:updated.title}:x));setEditing(null);}}><input aria-label={t("Название")} name="title" defaultValue={b.title} required maxLength={100}/></Form>}</article>)}
@@ -377,7 +377,7 @@ function BoardTimer({board,clock,change,act}:{
   },[board.deadline,clock,paused,running,remaining,tick]);
 
   return (
-    <div className="timer" data-running={running} data-paused={paused}><span>{t("Таймер")}</span><strong data-urgent={running && remaining<=30}>{formatted}</strong>
+    <div className="timer" data-running={running} data-paused={paused}><span><span className="orbit-icon"><StudioIcon name="clock"/></span>{t("Таймер")}</span><strong data-urgent={running && remaining<=30}>{formatted}</strong>
       {board.own && <button type="button" aria-pressed={board.timerSound} disabled={board.stage==='done'} onClick={()=>act(async()=>{if(!board.timerSound) void sound.unlock().catch(()=>{}); await change({type:'timerSound',enabled:!board.timerSound});})}><StudioIcon name={board.timerSound?"bell":"bellOff"}/>{t("Звук всем")}</button>}
       {!board.own && board.timerSound && <span className="muted"><StudioIcon name="bell"/>{t("Звук включён ведущим")}</span>}
       {board.timerSound && !sound.enabled && <button type="button" title={t("Разрешить браузеру воспроизвести сигнал окончания таймера в этой вкладке")} onClick={()=>act(sound.unlock)}>{t("Включить звук у себя")}</button>}
@@ -449,7 +449,7 @@ function AccentSelect({value='violet'}:{value?:string}) {
 }
 
 function BoardTool({ label, hint, icon, pressed, onClick, className, children }:{
-  label:string; hint:string; icon:'focus'|'density'|'settings'; pressed?:boolean;
+  label:string; hint:string; icon:'focus'|'density'|'settings'|'rows'|'width'; pressed?:boolean;
   onClick:()=>void; className?:string; children?:ReactNode;
 }) {
   const hintId = useId();
@@ -466,10 +466,27 @@ function BoardTool({ label, hint, icon, pressed, onClick, className, children }:
   </span>;
 }
 
+function WidthTool() {
+  const {t}=useLocale();
+  const [wide,setWide]=useState(()=>localStorage.getItem('retrospace.wide')==='true');
+  useLayoutEffect(()=>{
+    document.documentElement.toggleAttribute('data-wide',wide);
+    return ()=>document.documentElement.removeAttribute('data-wide');
+  },[wide]);
+  return <BoardTool icon="width" className="width-toggle" label={t("На всю ширину")} pressed={wide}
+    hint={wide?t("Вернуть обычную ширину"):t("Растянуть на всю ширину")}
+    onClick={()=>{
+      localStorage.setItem('retrospace.wide',String(!wide));
+      setWide(!wide);
+    }}/>;
+}
+
 function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const { locale, t } = useLocale();
   const [board,setBoard] = useState<Board>();
   const [focus,setFocus]=useState(false);
+  const [rows,setRows]=useState(()=>localStorage.getItem('retrospace.layout')==='rows');
+  const addColumn=useRef<HTMLDetailsElement>(null);
   const [density,setDensity]=useState(()=>localStorage.getItem('retrospace.density')==='comfortable'?'comfortable':'compact');
   useEffect(()=>{document.documentElement.dataset.studioFocus=String(focus);return()=>{delete document.documentElement.dataset.studioFocus;};},[focus]);
   useEffect(()=>{document.documentElement.dataset.studioDensity=density;localStorage.setItem('retrospace.density',density);return()=>{delete document.documentElement.dataset.studioDensity;};},[density]);
@@ -520,6 +537,13 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
   const motions = useRef(new Map<string,Animation>());
   const columnsRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
+    // Vertical offsets only describe reordering in the column layout.
+    if(rows){
+      motions.current.forEach(animation=>animation.cancel());
+      motions.current.clear();
+      positions.current.clear();
+      return;
+    }
     const next = new Map<string,{top:number;column:Element;index:number}>();
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     columnsRef.current?.querySelectorAll<HTMLElement>('.column').forEach(column=>{
@@ -546,7 +570,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     });
     for(const [id,animation] of motions.current) if(!next.has(id)){animation.cancel();motions.current.delete(id);}
     positions.current=next;
-  },[board,sort]);
+  },[board,sort,rows]);
   const [tab,setTab] = useState<'board'|'actions'|'history'>('board');
   const [clock,setClock] = useState(0);
   const path = '/boards/'+encodeURIComponent(id);
@@ -631,6 +655,14 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
         <BoardTool icon="focus" label={t("Режим фокусировки")} pressed={focus}
           hint={focus?t("Показать верхнюю панель и ссылку на все доски"):t("Скрыть верхнюю панель и ссылку на все доски")}
           onClick={()=>setFocus(value=>!value)}/>
+        <BoardTool icon="rows" label={t("Колонки в строках")} pressed={rows}
+          hint={rows?t("Вернуть вертикальные колонки"):t("Показать колонки строками")}
+          onClick={()=>{
+            localStorage.setItem('retrospace.layout',rows?'columns':'rows');
+            setRows(!rows);
+            setTab('board');
+          }}/>
+        <WidthTool/>
         <BoardTool icon="density" label={t("Комфортная плотность карточек")} pressed={density==='comfortable'}
           hint={density==='comfortable'?t("Сделать карточки компактнее"):t("Увеличить отступы и текст карточек")}
           onClick={()=>setDensity(value=>value==='compact'?'comfortable':'compact')}/>
@@ -747,15 +779,24 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
     {err && <p className="error" role="alert">{t(err)} <button onClick={()=>setErr('')}>{t("Закрыть")}</button></p>}
     <nav className="tabs" aria-label={t("Разделы доски")}>
       {(['board','actions','history'] as const).map(key=><button key={key} aria-pressed={tab===key} className={tab===key?'selected':''}
-        onClick={()=>setTab(key)}><span className="orbit-icon"><StudioIcon name={key==='board'?'grid':key==='actions'?'vote':'history'}/></span>{{board:t("Карточки"),actions:t("Договорённости"),history:t("История")}[key]}</button>)}
+        onClick={()=>setTab(key)}><span className="orbit-icon"><StudioIcon name={key==='board'?'grid':key==='actions'?'vote':'history'}/></span>{{board:t("Карточки"),actions:t("Договорённости"),history:t("История")}[key]}
+          <span className="orbit-total" aria-hidden="true">{key==='board'?board.cards.length:key==='actions'?board.actions.length:board.history.length}</span>
+        </button>)}
     </nav>
     {tab==='board' && <>
       {(board.hidden || board.anonymous || board.stage==='vote') && <p className="muted">
         {[board.hidden&&t("Видны только ваши карточки"),board.anonymous&&t("Имена авторов скрыты"),board.stage==='vote'&&t("Осталось голосов:")+" "+(board.budget-board.votesUsed)].filter(Boolean).join(' · ')}
       </p>}
       <div className="board-sort"><label>{t("Сортировка") +" "}<Select value={sort} onChange={e=>setSort(e.target.value)}><option value="votes">{t("По голосам")}</option><option value="new">{t("Сначала новые")}</option><option value="old">{t("Сначала старые")}</option><option value="reactions">{t("По реакциям")}</option><option value="comments">{t("По комментариям")}</option></Select></label>
-      {board.own && board.stage!=='done' && board.columns.length<12 && <details className="compact-add"><summary><StudioIcon name="plus"/>{t("Колонка")}</summary><Form label={t("Добавить")} reset onSave={data=>change({...data,type:'columnAdd'})}><label>{t("Название")}<input name="name" required maxLength={60}/></label><AccentSelect/></Form></details>}</div>
-      <div className="columns" ref={columnsRef}>
+      {board.own && board.stage!=='done' && board.columns.length<12 && <details ref={addColumn} className="compact-add"><summary><StudioIcon name="plus"/>{t("Колонка")}</summary><Form label={t("Добавить")} reset onSave={async data=>{
+        await change({...data,type:'columnAdd'});
+        const popup=addColumn.current;
+        if(popup?.open){
+          popup.open=false;
+          popup.querySelector('summary')?.focus({preventScroll:true});
+        }
+      }}><label>{t("Название")}<input name="name" required maxLength={60}/></label><AccentSelect/></Form></details>}</div>
+      <div className="columns" data-rows={rows} ref={columnsRef}>
         {board.columns.map((title,column)=>{
           const cards=board.cards.filter(c=>c.column===column).sort((a,b)=>sort==='new'?board.cards.indexOf(b)-board.cards.indexOf(a):sort==='old'?board.cards.indexOf(a)-board.cards.indexOf(b):sort==='reactions'?b.reactions.reduce((n,r)=>n+r.count,0)-a.reactions.reduce((n,r)=>n+r.count,0):sort==='comments'?b.comments.length-a.comments.length:(b.votes??0)-(a.votes??0));
           return <section className="column" data-accent={board.accents[column]}
@@ -789,7 +830,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
                   if(dialog instanceof HTMLDialogElement)dialog.showModal();
                 }}>
                 <span className="column-title" title={title}>{title}</span>
-                <span className="column-meta">{cards.length}<StudioIcon name="edit"/></span>
+                <span className="column-meta"><span className="column-count">{cards.length}</span><StudioIcon name="edit"/></span>
               </button>
               <dialog className="column-settings" aria-label={t("Настройки колонки")}
                 onClick={event=>{if(event.target===event.currentTarget)event.currentTarget.close();}}>
@@ -797,7 +838,19 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
                   <header><h2>{t("Настройки колонки")}</h2><button type="button" aria-label={t("Закрыть")}
                     onClick={event=>event.currentTarget.closest('dialog')?.close()}><StudioIcon name="close"/></button></header>
                   {err && <p className="error" role="alert">{t(err)}</p>}
-          <div className="column-order"><span className="muted">{t("Позиция") +" "}{column+1}</span><button disabled={column===0} title={t("Переместить влево")} aria-label={t("Переместить влево:")+" "+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column-1}))}><StudioIcon name="left"/></button><button disabled={column===board.columns.length-1} title={t("Переместить вправо")} aria-label={t("Переместить вправо:")+" "+title} onClick={()=>act(()=>change({type:'columnMove',column,destination:column+1}))}><StudioIcon name="right"/></button></div>
+          <div className="column-order">
+            <span className="muted">{t("Позиция") +" "}{column+1}</span>
+            {[-1,1].map(offset=>{
+              const destination=column+offset;
+              const direction=offset<0 ? (rows?'up':'left') : (rows?'down':'right');
+              const label=t({up:"Переместить вверх",down:"Переместить вниз",left:"Переместить влево",right:"Переместить вправо"}[direction]);
+              return <button key={offset} disabled={destination<0 || destination>=board.columns.length}
+                title={label} aria-label={label+": "+title}
+                onClick={()=>act(()=>change({type:'columnMove',column,destination}))}>
+                <StudioIcon name={direction}/>
+              </button>;
+            })}
+          </div>
           <Form label={t("Сохранить колонку")} onSave={data=>change({...data,type:'columnEdit',column})}>
             <label>{t("Название")}<input name="name" defaultValue={title} required maxLength={60}/></label>
             <AccentSelect key={board.accents[column]} value={board.accents[column]}/>
@@ -813,7 +866,7 @@ function BoardPage({id,onUnauthorized}:{id:string; onUnauthorized:()=>void}) {
           </Form>}
                 </div>
               </dialog>
-            </> : <h2><span className="column-title" title={title}>{title}</span><span className="column-meta">{cards.length}</span></h2>}
+            </> : <h2><span className="column-title" title={title}>{title}</span><span className="column-meta"><span className="column-count">{cards.length}</span></span></h2>}
             </div>
             {(board.enabledStages.length===0 || board.stage==='collect') && <div className="card-compose">{compose!==column&&<button className="compose-toggle" type="button" aria-label={t("Добавить карточку:")+" "+title} aria-expanded={false} onClick={()=>setCompose(column)}><StudioIcon name="plus"/></button>}{compose===column&&<Form compact label={t("Добавить карточку")} onSave={async data=>{await change({type:'cardAdd',column,text:data.text,gif:data.gif});setCompose(null);}}>
               <textarea autoFocus name="text" aria-label={t("Карточка:")+" "+title} placeholder={t("Запишите мысль…")} maxLength={2000}/>
