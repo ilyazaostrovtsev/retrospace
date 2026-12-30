@@ -1,0 +1,42 @@
+.garland { display:none; position:absolute; inset:0 0 auto; pointer-events:none }
+:root[data-theme=pine] .garland {
+  --wire:#718d77;
+  --bulb-a:#ffc14b; --bulb-b:#ff5468; --bulb-c:#39edbe; --bulb-d:#98acff;
+}
+:root[data-theme=midnight] .garland {
+  --wire:#79769e;
+  --bulb-a:#ffd17d; --bulb-b:#a58aff; --bulb-c:#54dfff; --bulb-d:#ff81b0;
+}
+:root[data-theme=frost] .garland {
+  --wire:#7799b5;
+  --bulb-a:#3398fc; --bulb-b:#18b7c5; --bulb-c:#7863e6; --bulb-d:#ec9932;
+}
+:root[data-theme=ginger] .garland {
+  --wire:#967052;
+  --bulb-a:#ed9823; --bulb-b:#db365a; --bulb-c:#26997e; --bulb-d:#ed6933;
+}
+:root:is([data-theme=frost],[data-theme=pine],[data-theme=ginger],[data-theme=midnight]) .top {
+  position:relative;
+  .garland { display:block }
+  .top-inner { position:relative; padding-block:calc(.5rem + 5px) calc(.5rem - 5px) }
+}
+.bulb-light { opacity:.42 }
+.bulb-glint { opacity:0 }
+@media (prefers-reduced-motion:no-preference) {
+  .bulb-pendant { transform-origin:0 0; animation:garland-sway 3.4s var(--glint) ease-in-out infinite alternate }
+  .bulb-light { animation:garland-wave 5.28s var(--phase) ease-in-out infinite }
+  .bulb-glint { animation:garland-glint 6s var(--glint) ease-in-out infinite }
+}
+@keyframes garland-sway {
+  from { transform:rotate(-9deg) }
+  to { transform:rotate(9deg) }
+}
+@keyframes garland-wave {
+  0%,100% { opacity:1 }
+  16%,40%,76% { opacity:.12 }
+  55% { opacity:.56 }
+}
+@keyframes garland-glint {
+  0%,85%,100% { opacity:0 }
+  92% { opacity:.92 }
+}

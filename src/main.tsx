@@ -1,3 +1,4 @@
+import { garland } from './Garland';
 import { TimerFlight } from './TimerFlight';
 import {Animal,type AnimalId} from './Animal';
 import animals from '../server/animals.json';
@@ -173,7 +174,7 @@ function App() {
   }
 
   return <>
-    <header className="top"><div className="top-inner">
+    <header className="top">{garland}<div className="top-inner">
       <a href="#" className="brand"><img className="brand-logo" src="/retrospace.svg" alt="" width="32" height="32"/> RetroSpace</a>
       <div className="tools">
         <button type="button" className={user?"studio-user":"theme-trigger"}
